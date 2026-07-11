@@ -107,7 +107,10 @@ create table components (
 -- component. component_code is checked directly on this table (per the
 -- plan's exact constraint) and also tied to components via a composite
 -- foreign key so a criterion's component always resolves to a real,
--- same-cycle component row.
+-- same-cycle component row. unique (cycle_id, id) exists solely so
+-- downstream tables (scores, criterion_submissions, evidence_files) can
+-- reference (cycle_id, id) via a composite foreign key and thereby
+-- enforce that a row's cycle_id and criterion_id always agree.
 -- ---------------------------------------------------------------------
 create table criteria (
   id uuid primary key default gen_random_uuid(),
@@ -121,6 +124,7 @@ create table criteria (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (cycle_id, code),
+  unique (cycle_id, id),
   foreign key (cycle_id, component_code) references components(cycle_id, code)
 );
 
@@ -156,12 +160,16 @@ create table ptj_assignments (
 -- criterion_submissions: the per-criterion, per-cycle workflow state
 -- (draft/submitted/returned/approved/locked). One row per (cycle,
 -- criterion); every transition is additionally written to audit_events
--- with before/after values and a reason.
+-- with before/after values and a reason. The composite foreign key
+-- (cycle_id, criterion_id) -> criteria(cycle_id, id) both implies the
+-- simple criterion_id -> criteria(id) relationship and additionally
+-- guarantees the referenced criterion actually belongs to this row's
+-- cycle_id, so a plain criterion_id-only FK is unnecessary here.
 -- ---------------------------------------------------------------------
 create table criterion_submissions (
   id uuid primary key default gen_random_uuid(),
   cycle_id uuid not null references cycles(id) on delete cascade,
-  criterion_id uuid not null references criteria(id) on delete cascade,
+  criterion_id uuid not null,
   status text not null default 'draft',
   submitted_by uuid references qstar_users(id),
   submitted_at timestamptz,
@@ -174,35 +182,47 @@ create table criterion_submissions (
   locked_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (cycle_id, criterion_id)
+  unique (cycle_id, criterion_id),
+  foreign key (cycle_id, criterion_id) references criteria(cycle_id, id) on delete cascade
 );
 
 -- ---------------------------------------------------------------------
 -- scores: the entered score for one PTJ, one criterion, one cycle.
 -- raw_score uses numeric(8,4) because this is the internally stored
 -- calculation input for the A/B/C formulas; official/displayable output
--- (published_* tables below) rounds to numeric(6,2).
+-- (published_* tables below) rounds to numeric(6,2). The composite
+-- foreign key (cycle_id, criterion_id) -> criteria(cycle_id, id) both
+-- implies the simple criterion_id -> criteria(id) relationship and
+-- additionally guarantees the referenced criterion actually belongs to
+-- this row's cycle_id, so a plain criterion_id-only FK is unnecessary
+-- here.
 -- ---------------------------------------------------------------------
 create table scores (
   id uuid primary key default gen_random_uuid(),
   cycle_id uuid not null references cycles(id) on delete cascade,
-  criterion_id uuid not null references criteria(id) on delete cascade,
+  criterion_id uuid not null,
   ptj_id uuid not null references ptjs(id) on delete cascade,
   raw_score numeric(8,4) not null,
   updated_by uuid references qstar_users(id),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  foreign key (cycle_id, criterion_id) references criteria(cycle_id, id) on delete cascade
 );
 
 -- ---------------------------------------------------------------------
 -- evidence_files: exactly one evidence file per criterion per cycle
 -- (uploaded by the Peneraju). Metadata is storage-provider-neutral per
 -- PRD section 11 so files can be copied to UPM's own storage later.
+-- The composite foreign key (cycle_id, criterion_id) ->
+-- criteria(cycle_id, id) both implies the simple criterion_id ->
+-- criteria(id) relationship and additionally guarantees the referenced
+-- criterion actually belongs to this row's cycle_id, so a plain
+-- criterion_id-only FK is unnecessary here.
 -- ---------------------------------------------------------------------
 create table evidence_files (
   id uuid primary key default gen_random_uuid(),
   cycle_id uuid not null references cycles(id) on delete cascade,
-  criterion_id uuid not null references criteria(id) on delete cascade,
+  criterion_id uuid not null,
   original_filename text not null,
   file_extension text not null
     check (file_extension in ('doc', 'docx', 'pdf', 'xls', 'xlsx', 'png')),
@@ -213,7 +233,8 @@ create table evidence_files (
   storage_path text not null,
   uploaded_by uuid references qstar_users(id),
   uploaded_at timestamptz not null default now(),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (cycle_id, criterion_id) references criteria(cycle_id, id) on delete cascade
 );
 
 -- ---------------------------------------------------------------------
@@ -295,11 +316,14 @@ create table published_files (
 -- to which cycle/criterion/PTJ, the before/after values, the reason,
 -- the resulting status, and the evidence file / publication snapshot
 -- involved, per PRD section 9. Application code and RLS policies must
--- never allow update or delete on this table.
+-- never allow update or delete on this table. cycle_id intentionally
+-- uses "on delete restrict" (not cascade): a cycle row delete must
+-- never silently wipe its audit trail, per PRD section 9 ("Rekod audit
+-- adalah tambah-sahaja dan tidak boleh dipadam").
 -- ---------------------------------------------------------------------
 create table audit_events (
   id uuid primary key default gen_random_uuid(),
-  cycle_id uuid not null references cycles(id) on delete cascade,
+  cycle_id uuid not null references cycles(id) on delete restrict,
   criterion_id uuid references criteria(id),
   ptj_id uuid references ptjs(id),
   actor_user_id uuid references qstar_users(id),
