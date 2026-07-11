@@ -39,13 +39,39 @@ export type SaveCriterionEvidenceInput = {
   bytes: ArrayBuffer;
 };
 
+// Statuses in which a criterion's scores/submission may still be
+// edited by its Peneraju: a fresh row (no criterion_submissions row
+// yet, i.e. status undefined) or one explicitly in 'draft' or
+// 'returned'. Once 'submitted', 'approved', or 'locked', the criterion
+// is out of the Peneraju's hands -- editing further would silently
+// undo whatever a Pentadbir has already reviewed/approved/locked,
+// undermining the finalization guarantee the lock/publish pipeline
+// depends on (PRD section 7).
+const EDITABLE_STATUSES = new Set(["draft", "returned"]);
+
+function assertCriterionIsEditable(status: string | undefined): void {
+  if (status !== undefined && !EDITABLE_STATUSES.has(status)) {
+    throw new Error(
+      `Kriteria ini berstatus "${status}" dan tidak boleh disunting lagi oleh Peneraju.`,
+    );
+  }
+}
+
 // Saves (or updates) one PTJ's score for a criterion, and ensures a
-// criterion_submissions row exists in 'draft' status. A plain draft
-// save must never downgrade a row that has already moved past draft
-// (submitted/returned/approved/locked) -- "on conflict ... do nothing"
-// below only creates the row if it doesn't exist yet; it never
-// overwrites an existing row's status.
+// criterion_submissions row exists in 'draft' status. Scores may only
+// be edited while the criterion is still in an editable status (no row
+// yet, 'draft', or 'returned') -- see assertCriterionIsEditable above.
+// A plain draft save must also never downgrade a row that has already
+// moved past draft -- "on conflict ... do nothing" below only creates
+// the row if it doesn't exist yet; it never overwrites an existing
+// row's status.
 export async function saveCriterionDraft(input: SaveCriterionDraftInput): Promise<void> {
+  const submissionRows = await query<{ status: string }>(
+    `select status from criterion_submissions where cycle_id = $1 and criterion_id = $2`,
+    [input.cycleId, input.criterionId],
+  );
+  assertCriterionIsEditable(submissionRows[0]?.status);
+
   for (const { ptjId, score } of input.scores) {
     await query(
       `insert into scores (cycle_id, criterion_id, ptj_id, raw_score, updated_by)
@@ -82,6 +108,7 @@ export async function submitCriterion(input: SubmitCriterionInput): Promise<void
     [input.cycleId, input.criterionId],
   );
   const previousStatus = submissionRows[0]?.status ?? "draft";
+  assertCriterionIsEditable(submissionRows[0]?.status);
 
   const criterionRows = await query<{ max_score: string }>(
     `select max_score from criteria where cycle_id = $1 and id = $2`,

@@ -73,12 +73,16 @@ export async function saveDraftAction(
     scores.push({ ptjId: ptj.id, score: Number(rawValue) });
   }
 
-  await saveCriterionDraft({
-    cycleId,
-    criterionId,
-    actorUserId: session.qstarUserId,
-    scores,
-  });
+  try {
+    await saveCriterionDraft({
+      cycleId,
+      criterionId,
+      actorUserId: session.qstarUserId,
+      scores,
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Gagal menyimpan draf." };
+  }
 
   return { success: "Draf berjaya disimpan." };
 }
