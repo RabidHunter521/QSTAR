@@ -324,3 +324,170 @@ button {
   font-size: 0.8125rem;
   margin-top: 4px;
 }
+
+/* --- Dashboard cards & status badge (shared) ------------------------ */
+
+.dashboard-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.dashboard-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+  padding: 16px 20px;
+  background-color: #fff;
+  border: 1px solid #e2e2e2;
+  border-radius: 8px;
+}
+
+.dashboard-card-label {
+  font-size: 0.8125rem;
+  color: #666;
+  text-transform: uppercase;
+}
+
+.dashboard-card-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.status-badge {
+  color: #f5a623;
+  letter-spacing: 1px;
+}
+
+/* --- Global dashboard (Keseluruhan UPM) ----------------------------- */
+
+.dashboard-page h1 {
+  font-size: 1.5rem;
+  margin-bottom: 16px;
+}
+
+.dashboard-empty-state {
+  color: #666;
+  padding: 16px 0;
+}
+
+.dashboard-cycle-selector {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.dashboard-cycle-selector a {
+  padding: 6px 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.dashboard-cycle-active {
+  background-color: #00573f;
+  color: #fff !important;
+  border-color: #00573f !important;
+}
+
+.dashboard-section {
+  margin-bottom: 32px;
+}
+
+.dashboard-section h2,
+.dashboard-section h3 {
+  font-size: 1.125rem;
+  margin-bottom: 12px;
+}
+
+.dashboard-star-distribution,
+.dashboard-star-legend {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dashboard-star-distribution li,
+.dashboard-star-legend li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dashboard-ranking-table,
+.ptj-dashboard-criteria-table,
+.ptj-dashboard-benchmark-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.dashboard-ranking-table th,
+.dashboard-ranking-table td,
+.ptj-dashboard-criteria-table th,
+.ptj-dashboard-criteria-table td,
+.ptj-dashboard-benchmark-table th,
+.ptj-dashboard-benchmark-table td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid #eee;
+}
+
+/* --- PTJ dashboard ---------------------------------------------------- */
+
+.ptj-dashboard-page h1 {
+  font-size: 1.5rem;
+  margin-bottom: 16px;
+}
+
+.ptj-dashboard-empty-state {
+  color: #666;
+  padding: 16px 0;
+}
+
+.ptj-dashboard-selector {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ptj-dashboard-selector a {
+  padding: 6px 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.ptj-dashboard-selector-active {
+  background-color: #00573f;
+  color: #fff !important;
+  border-color: #00573f !important;
+}
+
+.ptj-dashboard-cycle-name {
+  color: #666;
+  margin-bottom: 4px;
+}
+
+.ptj-dashboard-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.25rem;
+  margin-bottom: 16px;
+}
+
+.ptj-dashboard-pdf-link {
+  margin-bottom: 24px;
+}
+
+.ptj-criterion-excluded {
+  color: #999;
+}
+
+.ptj-benchmark-own-row {
+  font-weight: 700;
+  background-color: #f4f5f7;
+}

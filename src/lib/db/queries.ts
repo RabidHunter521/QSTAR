@@ -646,3 +646,206 @@ export async function getPublishedSnapshotView(
     ptjRows,
   };
 }
+
+// --------------------------------------------------------------------
+// Task 9: Global (Keseluruhan UPM) and PTJ dashboard read queries.
+// All reads here hit published_* tables only -- never scores,
+// criterion_submissions, or any other draft/in-progress data -- per
+// PRD 8.5's rule that dashboards show official, published results only.
+// --------------------------------------------------------------------
+
+export type PublishedCycleSummary = {
+  cycleId: string;
+  cycleName: string;
+};
+
+// Cycles that have at least one publication_snapshots row, most recent
+// first -- backs the global dashboard's historical-cycle selector (PRD
+// 8.5). A cycle with no snapshot yet (never published) is intentionally
+// excluded here.
+export async function listPublishedCycles(): Promise<PublishedCycleSummary[]> {
+  const rows = await query<{ id: string; name: string }>(
+    `select distinct c.id, c.name
+     from cycles c
+     join publication_snapshots ps on ps.cycle_id = c.id
+     order by c.name desc`
+  );
+
+  return rows.map((row) => ({ cycleId: row.id, cycleName: row.name }));
+}
+
+export type GlobalRankingRow = {
+  ptjId: string;
+  ptjName: string;
+  componentA: number;
+  componentB: number;
+  componentC: number;
+  total: number;
+  star: number;
+  rank: number;
+};
+
+// The full published ranking, WITH scores, for a snapshot -- allowed on
+// the global dashboard since PRD 8.5 makes the complete ranking visible
+// to every authenticated UPM user once a cycle is published. This is
+// distinct from getBenchmarkingList below, which strips scores for the
+// PTJ dashboard's benchmarking list (PRD 8.4).
+export async function getGlobalRanking(snapshotId: string): Promise<GlobalRankingRow[]> {
+  const rows = await query<{
+    ptj_id: string;
+    ptj_name: string;
+    component_a_score: string;
+    component_b_score: string;
+    component_c_score: string;
+    total_score: string;
+    star_rating: number;
+    rank: number;
+  }>(
+    `select r.ptj_id, p.name as ptj_name, r.component_a_score, r.component_b_score,
+            r.component_c_score, r.total_score, r.star_rating, r.rank
+     from published_ptj_results r
+     join ptjs p on p.id = r.ptj_id
+     where r.snapshot_id = $1
+     order by r.rank`,
+    [snapshotId]
+  );
+
+  return rows.map((row) => ({
+    ptjId: row.ptj_id,
+    ptjName: row.ptj_name,
+    componentA: Number(row.component_a_score),
+    componentB: Number(row.component_b_score),
+    componentC: Number(row.component_c_score),
+    total: Number(row.total_score),
+    star: row.star_rating,
+    rank: row.rank,
+  }));
+}
+
+export type PtjPublishedResult = {
+  ptjId: string;
+  ptjName: string;
+  componentA: number;
+  componentB: number;
+  componentC: number;
+  total: number;
+  star: number;
+  rank: number;
+  ptjCount: number;
+};
+
+// One PTJ's own published totals/star/rank for a snapshot, plus the
+// total number of PTJs in that snapshot (for the "rank X / N" display).
+// Returns null if this PTJ has no published row in this snapshot.
+export async function getPtjPublishedResult(
+  snapshotId: string,
+  ptjId: string
+): Promise<PtjPublishedResult | null> {
+  const rows = await query<{
+    ptj_id: string;
+    ptj_name: string;
+    component_a_score: string;
+    component_b_score: string;
+    component_c_score: string;
+    total_score: string;
+    star_rating: number;
+    rank: number;
+    ptj_count: string;
+  }>(
+    `select r.ptj_id, p.name as ptj_name, r.component_a_score, r.component_b_score,
+            r.component_c_score, r.total_score, r.star_rating, r.rank,
+            (select count(*) from published_ptj_results where snapshot_id = $1) as ptj_count
+     from published_ptj_results r
+     join ptjs p on p.id = r.ptj_id
+     where r.snapshot_id = $1 and r.ptj_id = $2
+     limit 1`,
+    [snapshotId, ptjId]
+  );
+
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+
+  return {
+    ptjId: row.ptj_id,
+    ptjName: row.ptj_name,
+    componentA: Number(row.component_a_score),
+    componentB: Number(row.component_b_score),
+    componentC: Number(row.component_c_score),
+    total: Number(row.total_score),
+    star: row.star_rating,
+    rank: row.rank,
+    ptjCount: Number(row.ptj_count),
+  };
+}
+
+export type PtjCriterionBreakdownRow = {
+  criterionId: string;
+  criterionCode: string;
+  criterionName: string;
+  componentCode: "A" | "B" | "C";
+  rawScore: number;
+  maxScore: number;
+  countedInTotal: boolean;
+};
+
+// A single PTJ's per-criterion published breakdown for a snapshot,
+// including the two counted_in_total = false Component B criteria
+// (shown but marked excluded on the PTJ dashboard, per PRD 8.4).
+export async function getPtjCriterionBreakdown(
+  snapshotId: string,
+  ptjId: string
+): Promise<PtjCriterionBreakdownRow[]> {
+  const rows = await query<{
+    criterion_id: string;
+    criterion_code: string;
+    criterion_name: string;
+    component_code: string;
+    raw_score: string;
+    max_score: string;
+    counted_in_total: boolean;
+  }>(
+    `select cr.criterion_id, c.code as criterion_code, c.name as criterion_name,
+            c.component_code, cr.raw_score, cr.max_score, cr.counted_in_total
+     from published_criterion_results cr
+     join criteria c on c.id = cr.criterion_id
+     where cr.snapshot_id = $1 and cr.ptj_id = $2
+     order by c.component_code, c.sort_order, c.code`,
+    [snapshotId, ptjId]
+  );
+
+  return rows.map((row) => ({
+    criterionId: row.criterion_id,
+    criterionCode: row.criterion_code,
+    criterionName: row.criterion_name,
+    componentCode: row.component_code as "A" | "B" | "C",
+    rawScore: Number(row.raw_score),
+    maxScore: Number(row.max_score),
+    countedInTotal: row.counted_in_total,
+  }));
+}
+
+export type BenchmarkingRow = {
+  ptjName: string;
+  rank: number;
+};
+
+// PRD 8.4 / acceptance criterion 9: the PTJ dashboard's benchmarking
+// list must show every PTJ's name and rank only -- never total_score,
+// component scores, or any criterion score. This is enforced here, in
+// the query itself (only p.name and r.rank are selected), not by
+// hiding columns in the UI, so no caller of this function can
+// accidentally leak another PTJ's score.
+export async function getBenchmarkingList(snapshotId: string): Promise<BenchmarkingRow[]> {
+  const rows = await query<{ name: string; rank: number }>(
+    `select p.name, r.rank
+     from published_ptj_results r
+     join ptjs p on p.id = r.ptj_id
+     where r.snapshot_id = $1
+     order by r.rank`,
+    [snapshotId]
+  );
+
+  return rows.map((row) => ({ ptjName: row.name, rank: row.rank }));
+}
