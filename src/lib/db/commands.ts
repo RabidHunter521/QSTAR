@@ -749,29 +749,51 @@ export async function publishCycle(
 
 export type GenerateCycleOutputsInput = { snapshotId: string; actorUserId: string };
 
-// Idempotency + no transaction wrapper, both deliberate: published_files
-// has no unique constraint on (snapshot_id, file_type, ptj_id), so a
-// naive re-run of this function would duplicate rows -- step 1 below
-// guards against that by returning early once any published_files row
-// exists for this snapshotId. Given that guard, a transaction wrapping
-// the inserts buys nothing extra: the storage uploads themselves are
-// external (not part of any DB transaction anyway) and idempotent via
-// putPublishedFile's upsert: true, so re-running after a partial
-// failure simply re-uploads (harmlessly) and re-inserts the metadata
-// rows that didn't make it in before.
+// Idempotency semantics (fix round 1): the guard is on the COMPLETE
+// expected set, not "any row exists". The expected output set for a
+// snapshot is exactly 1 Excel + one PDF slip per PTJ
+// (= 1 + view.ptjRows.length). A plain "count > 0 -> return" guard was
+// wrong: because the 71 PDFs are generated/uploaded/inserted
+// sequentially with no transaction, a failure partway (e.g. storage
+// upload #37 throws) leaves a PARTIAL set written, after which every
+// future call would see count > 0 and early-return forever, stranding
+// the remaining slips permanently (recoverable only by republishing,
+// which mints a whole new immutable snapshot just to route around a
+// file-generation blip). Instead: return early only when the full set
+// already exists; otherwise proceed, but skip each individual file
+// whose published_files row already exists (by snapshot_id + file_type
+// + ptj_id). Combined with putPublishedFile's upsert: true (which makes
+// re-uploading a given file harmless), a retry after a partial failure
+// finishes exactly the missing files and ends with the full set, and a
+// retry after a complete run does nothing. No transaction is needed:
+// the per-file skip check keeps the operation safely re-runnable.
 export async function generateCycleOutputs(input: GenerateCycleOutputsInput): Promise<void> {
-  const existingRows = await query<{ count: string }>(
-    `select count(*) as count from published_files where snapshot_id = $1`,
-    [input.snapshotId],
-  );
-  if (Number(existingRows[0]?.count ?? 0) > 0) {
-    return; // Outputs already generated for this snapshot -- no-op.
-  }
-
   const view = await getPublishedSnapshotView(input.snapshotId);
   if (!view) {
     throw new Error("Snapshot penerbitan tidak wujud.");
   }
+
+  const expectedCount = 1 + view.ptjRows.length; // 1 Excel + one PDF per PTJ.
+
+  const existingRows = await query<{ count: number }>(
+    `select count(*)::int as count from published_files where snapshot_id = $1`,
+    [input.snapshotId],
+  );
+  if ((existingRows[0]?.count ?? 0) >= expectedCount) {
+    return; // Full output set already generated for this snapshot -- no-op.
+  }
+
+  // Which files are already recorded (so a partial retry writes only the
+  // gaps rather than duplicating rows -- published_files has no unique
+  // constraint on (snapshot_id, file_type, ptj_id)).
+  const doneRows = await query<{ file_type: string; ptj_id: string | null }>(
+    `select file_type, ptj_id from published_files where snapshot_id = $1`,
+    [input.snapshotId],
+  );
+  const excelDone = doneRows.some((row) => row.file_type === "excel_official");
+  const donePdfPtjIds = new Set(
+    doneRows.filter((row) => row.file_type === "pdf_slip" && row.ptj_id).map((row) => row.ptj_id),
+  );
 
   const cycleRows = await query<{ cycle_id: string }>(
     `select cycle_id from publication_snapshots where id = $1`,
@@ -780,36 +802,43 @@ export async function generateCycleOutputs(input: GenerateCycleOutputsInput): Pr
   const cycleId = cycleRows[0]?.cycle_id ?? null;
 
   const storage = createSupabasePublishedFileStorage();
-  let fileCount = 0;
+  let filesWritten = 0;
 
-  // 1. Cycle-wide official Excel (ptj_id = null).
-  const excelBytes = await generateExcel(view);
-  const excelFilename = `keputusan-snapshot-${view.snapshotNumber}.xlsx`;
-  const storedExcel = await storage.putPublishedFile({
-    snapshotId: input.snapshotId,
-    fileType: "excel_official",
-    originalName: excelFilename,
-    contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    bytes: excelBytes,
-  });
+  // 1. Cycle-wide official Excel (ptj_id = null). Skip if already done.
+  if (!excelDone) {
+    const excelBytes = await generateExcel(view);
+    const excelFilename = `keputusan-snapshot-${view.snapshotNumber}.xlsx`;
+    const storedExcel = await storage.putPublishedFile({
+      snapshotId: input.snapshotId,
+      fileType: "excel_official",
+      originalName: excelFilename,
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      bytes: excelBytes,
+    });
 
-  await query(
-    `insert into published_files (snapshot_id, ptj_id, file_type, original_filename, storage_provider, storage_path, checksum, size_bytes)
-     values ($1, null, 'excel_official', $2, $3, $4, $5, $6)`,
-    [
-      input.snapshotId,
-      storedExcel.originalName,
-      storedExcel.storageProvider,
-      storedExcel.storageKey,
-      storedExcel.sha256,
-      storedExcel.sizeBytes,
-    ],
-  );
-  fileCount += 1;
+    await query(
+      `insert into published_files (snapshot_id, ptj_id, file_type, original_filename, storage_provider, storage_path, checksum, size_bytes)
+       values ($1, null, 'excel_official', $2, $3, $4, $5, $6)`,
+      [
+        input.snapshotId,
+        storedExcel.originalName,
+        storedExcel.storageProvider,
+        storedExcel.storageKey,
+        storedExcel.sha256,
+        storedExcel.sizeBytes,
+      ],
+    );
+    filesWritten += 1;
+  }
 
   // 2. One PDF slip per PTJ (SAME snapshotId as the Excel above --
   // acceptance criterion 8: one snapshot ID drives Excel/PDF/dashboard).
+  // Skip any PTJ whose slip is already recorded.
   for (const ptj of view.ptjRows) {
+    if (donePdfPtjIds.has(ptj.ptjId)) {
+      continue;
+    }
+
     const pdfBytes = await generatePtjPdf(view, ptj.ptjId);
     const pdfFilename = `slip-${ptj.ptjName}-snapshot-${view.snapshotNumber}.pdf`;
     const storedPdf = await storage.putPublishedFile({
@@ -834,13 +863,13 @@ export async function generateCycleOutputs(input: GenerateCycleOutputsInput): Pr
         storedPdf.sizeBytes,
       ],
     );
-    fileCount += 1;
+    filesWritten += 1;
   }
 
   await recordAuditEvent({
     cycleId,
     actorUserId: input.actorUserId,
     action: "cycle_outputs_generated",
-    afterValue: { snapshotId: input.snapshotId, fileCount },
+    afterValue: { snapshotId: input.snapshotId, filesWritten, expectedCount },
   });
 }

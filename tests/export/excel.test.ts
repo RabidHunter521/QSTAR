@@ -88,8 +88,13 @@ describe("generateExcel", () => {
     const sheet = workbook.worksheets[0];
     expect(sheet).toBeDefined();
 
-    const headerRow = sheet!.getRow(1).values as unknown[];
-    // getRow(1).values is 1-indexed with an empty slot at index 0.
+    // Row 1 is a title row carrying the full, un-sanitized cycle name.
+    const titleRow = sheet!.getRow(1).values as unknown[];
+    expect(String(titleRow[1])).toBe(`Kitaran: ${view.cycleName}`);
+
+    // Row 2 is the header.
+    const headerRow = sheet!.getRow(2).values as unknown[];
+    // getRow(n).values is 1-indexed with an empty slot at index 0.
     const headerLabels = headerRow.slice(1).map((v) => String(v));
 
     expect(headerLabels).toEqual([
@@ -105,10 +110,10 @@ describe("generateExcel", () => {
       "ID Snapshot",
     ]);
 
-    // Row count = header + one row per PTJ.
-    expect(sheet!.rowCount).toBe(1 + view.ptjRows.length);
+    // Row count = title + header + one row per PTJ.
+    expect(sheet!.rowCount).toBe(2 + view.ptjRows.length);
 
-    const row1 = sheet!.getRow(2).values as unknown[];
+    const row1 = sheet!.getRow(3).values as unknown[];
     expect(Number(row1[1])).toBe(1); // rank
     expect(String(row1[2])).toBe("Fakulti Sains");
     expect(Number(row1[3])).toBe(10); // A1
@@ -121,7 +126,7 @@ describe("generateExcel", () => {
     expect(String(row1[10])).toBe(view.snapshotId);
 
     // Second PTJ is missing its A1 score -- cell must be blank, not zero.
-    const row2 = sheet!.getRow(3).values as unknown[];
+    const row2 = sheet!.getRow(4).values as unknown[];
     expect(row2[3] === undefined || row2[3] === null || row2[3] === "").toBe(true);
     expect(Number(row2[4])).toBe(4); // B1
     expect(String(row2[10])).toBe(view.snapshotId);

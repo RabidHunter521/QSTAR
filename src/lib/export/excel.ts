@@ -20,6 +20,14 @@ export async function generateExcel(view: PublishedSnapshotView): Promise<Uint8A
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(sanitizeSheetName(view.cycleName));
 
+  // Title row (row 1): carries the full, un-sanitized cycle name in a
+  // cell for provenance parity with the PDF slip (which prints
+  // "Kitaran: <name>"). The sheet title only ever holds a sanitized/
+  // truncated form, so without this the exact cycle name would not
+  // survive anywhere inside the workbook. The header row follows on
+  // row 2 and data rows from row 3.
+  sheet.addRow([`Kitaran: ${view.cycleName}`]);
+
   const header = [
     "Ranking",
     "Nama PTJ",
