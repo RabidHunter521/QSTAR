@@ -165,3 +165,162 @@ button {
   flex: 1;
   padding: 24px;
 }
+
+/* --- Peneraju: criteria list --------------------------------------- */
+
+.peneraju-page h1 {
+  font-size: 1.5rem;
+  margin-bottom: 16px;
+}
+
+.peneraju-cycle-name {
+  color: #666;
+  margin-bottom: 16px;
+}
+
+.peneraju-empty-state {
+  color: #666;
+  padding: 16px 0;
+}
+
+.peneraju-criteria-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.peneraju-criterion-link {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid #e2e2e2;
+  border-radius: 6px;
+}
+
+.peneraju-criterion-code {
+  font-weight: 700;
+  min-width: 2ch;
+}
+
+.peneraju-criterion-name {
+  flex: 1;
+}
+
+.peneraju-criterion-status {
+  font-size: 0.875rem;
+  color: #666;
+  text-transform: uppercase;
+}
+
+/* --- Peneraju: criterion detail ------------------------------------ */
+
+.peneraju-breadcrumb {
+  font-size: 0.875rem;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.peneraju-criterion-page h1 {
+  font-size: 1.5rem;
+  margin-bottom: 4px;
+}
+
+.peneraju-criterion-meta {
+  color: #666;
+  margin-bottom: 16px;
+}
+
+.peneraju-returned-reason {
+  color: #b3261e;
+  background-color: #fdecea;
+  padding: 12px 16px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+}
+
+.criterion-form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.criterion-form-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.criterion-form-actions button {
+  padding: 10px 16px;
+  border-radius: 6px;
+  border: none;
+  background-color: #00573f;
+  color: #fff;
+  font-weight: 600;
+}
+
+.criterion-form-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.criterion-form-error {
+  color: #b3261e;
+  margin-top: 8px;
+}
+
+.criterion-form-success {
+  color: #1e6b3e;
+  margin-top: 8px;
+}
+
+.criterion-form-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #e2e2e2;
+  border-radius: 6px;
+  max-width: 480px;
+}
+
+.criterion-form-evidence button {
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+  background: none;
+}
+
+/* --- Score table ---------------------------------------------------- */
+
+.score-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.score-table th,
+.score-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #eee;
+}
+
+.score-table input {
+  width: 100px;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.score-table input[aria-invalid="true"] {
+  border-color: #b3261e;
+}
+
+.score-table-error {
+  color: #b3261e;
+  font-size: 0.8125rem;
+  margin-top: 4px;
+}
