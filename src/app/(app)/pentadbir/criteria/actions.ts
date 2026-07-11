@@ -73,40 +73,75 @@ export async function createUserAction(
   return { success: "Pengguna berjaya dicipta." };
 }
 
-// Bound with the target userId (React/Next's documented pattern for
-// passing extra arguments to a Server Action used as a plain <form
-// action={...}>): deactivateUserAction.bind(null, userId) yields a
-// (formData) => Promise<void> the form can call directly, no
-// useActionState needed since there is nothing to report back beyond
-// the page re-rendering with the user's new status.
-export async function deactivateUserAction(userId: string): Promise<void> {
+// Bound with the target userId (same .bind(null, ...) pattern
+// src/app/(app)/peneraju/[criterionId]/actions.ts already established
+// for saveDraftAction/submitCriterionAction/uploadEvidenceAction):
+// deactivateUserAction.bind(null, userId) yields a
+// (previousState, formData) => Promise<PentadbirActionState> the
+// ./action-form.tsx client wrapper drives via useActionState -- fix
+// round 1 replaced the earlier plain <form action={...}> (which
+// returned void and let any thrown error crash to Next.js's default
+// error boundary) with this, so an error is caught and surfaced as a
+// Malay-language message next to the control that triggered it,
+// exactly like createUserAction already does. authorizePentadbir()'s
+// own redirect() calls are deliberately left outside the try block,
+// since redirect() works by throwing a special control-flow exception
+// that must not be caught here.
+export async function deactivateUserAction(
+  userId: string,
+  _previousState: PentadbirActionState,
+  _formData: FormData
+): Promise<PentadbirActionState> {
   const session = await authorizePentadbir();
 
-  await deactivateQstarUser({ userId, actorUserId: session.qstarUserId });
+  try {
+    await deactivateQstarUser({ userId, actorUserId: session.qstarUserId });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Gagal menyahaktifkan pengguna." };
+  }
+
+  return { success: "Pengguna berjaya dinyahaktifkan." };
 }
 
-export async function assignCriterionAction(criterionId: string, formData: FormData): Promise<void> {
+export async function assignCriterionAction(
+  criterionId: string,
+  _previousState: PentadbirActionState,
+  formData: FormData
+): Promise<PentadbirActionState> {
   const session = await authorizePentadbir();
 
   const userId = String(formData.get(`peneraju-${criterionId}`) ?? "");
   if (!userId) {
-    return;
+    return { error: "Sila pilih Peneraju untuk ditugaskan." };
   }
 
-  await assignCriterion({ criterionId, userId, assignedBy: session.qstarUserId });
+  try {
+    await assignCriterion({ criterionId, userId, assignedBy: session.qstarUserId });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Gagal menugaskan Peneraju." };
+  }
+
+  return { success: "Peneraju berjaya ditugaskan." };
 }
 
 export async function assignPtjUserAction(
   cycleId: string,
   ptjId: string,
+  _previousState: PentadbirActionState,
   formData: FormData
-): Promise<void> {
+): Promise<PentadbirActionState> {
   const session = await authorizePentadbir();
 
   const userId = String(formData.get(`ptj-user-${ptjId}`) ?? "");
   if (!userId) {
-    return;
+    return { error: "Sila pilih pengguna untuk ditugaskan." };
   }
 
-  await assignPtjUser({ cycleId, ptjId, userId, assignedBy: session.qstarUserId });
+  try {
+    await assignPtjUser({ cycleId, ptjId, userId, assignedBy: session.qstarUserId });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Gagal menugaskan pengguna PTJ." };
+  }
+
+  return { success: "Pengguna PTJ berjaya ditugaskan." };
 }

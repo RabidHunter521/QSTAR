@@ -319,11 +319,20 @@ create table published_files (
 -- never allow update or delete on this table. cycle_id intentionally
 -- uses "on delete restrict" (not cascade): a cycle row delete must
 -- never silently wipe its audit trail, per PRD section 9 ("Rekod audit
--- adalah tambah-sahaja dan tidak boleh dipadam").
+-- adalah tambah-sahaja dan tidak boleh dipadam"). cycle_id is nullable
+-- (Task 6 fix round 1) because some events are genuinely
+-- cycle-independent -- e.g. qstar_user_created/role_assigned/
+-- qstar_user_deactivated are identity/access events that outlive any
+-- single evaluation cycle, the same way criterion_id/ptj_id/
+-- evidence_file_id/publication_snapshot_id below are already nullable
+-- for events that don't have that dimension. There is no live
+-- Supabase/Postgres instance provisioned anywhere in this project yet
+-- (confirmed by every task since Task 3), so loosening this
+-- constraint here is safe.
 -- ---------------------------------------------------------------------
 create table audit_events (
   id uuid primary key default gen_random_uuid(),
-  cycle_id uuid not null references cycles(id) on delete restrict,
+  cycle_id uuid references cycles(id) on delete restrict,
   criterion_id uuid references criteria(id),
   ptj_id uuid references ptjs(id),
   actor_user_id uuid references qstar_users(id),

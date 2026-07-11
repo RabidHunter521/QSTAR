@@ -12,7 +12,6 @@
 // row via src/lib/domain/audit.ts, per PRD section 9.
 
 import { query } from "./client";
-import { getActiveCycle } from "./queries";
 import { recordAuditEvent } from "../domain/audit";
 import { ALLOWED_EVIDENCE_EXTENSIONS, canSubmitCriterion } from "../storage/evidence-storage";
 import { createSupabaseEvidenceStorage } from "../storage/supabase-evidence-storage";
@@ -240,19 +239,19 @@ function isAllowedEvidenceExtension(
 // Task 6: Pentadbir user, role, and assignment management commands.
 //
 // Every command below writes an audit_events row via recordAuditEvent.
-// audit_events.cycle_id is NOT NULL in the schema
-// (supabase/migrations/202607110001_initial_qstar_schema.sql), but
-// user creation, role assignment, and deactivation are genuinely
-// cycle-agnostic operations (a user account, a role, and an
-// active/inactive flag all outlive any single evaluation cycle) --
-// unlike assignCriterion/assignPtjUser, their own inputs carry no
-// cycleId. resolveAuditCycleId() below falls back to the active cycle
-// for these, the same "current cycle" concept already used throughout
-// this codebase (getActiveCycle, PRD 8.3). This is a design decision
-// not spelled out in the task brief; see task-6-report.md for the
-// resulting operational dependency this creates for Task 9's seed
-// script (it must seed a cycle before bootstrapping the first
-// Pentadbir account, or this throws).
+// createQstarUser, assignRole, and deactivateQstarUser pass
+// cycleId: null -- user creation, role assignment, and deactivation
+// are genuinely cycle-independent operations (a user account, a role,
+// and an active/inactive flag all outlive any single evaluation
+// cycle), unlike assignCriterion/assignPtjUser which have a natural
+// cycle to attach to. audit_events.cycle_id is nullable in the schema
+// specifically to support this (Task 6 fix round 1; see
+// task-6-report.md) -- an earlier version of this file fell back to
+// "whichever cycle happens to be active" and threw when none was
+// active, which both misrepresented the audit trail and, worse, could
+// leave a mutation committed with no audit row at all if the throw
+// happened after the insert/update above. Passing null instead is
+// correct and requires no active cycle to exist.
 // --------------------------------------------------------------------
 
 export type CreateQstarUserInput = {
@@ -286,16 +285,6 @@ export type DeactivateQstarUserInput = {
   userId: string;
   actorUserId: string;
 };
-
-async function resolveAuditCycleId(): Promise<string> {
-  const activeCycle = await getActiveCycle();
-  if (!activeCycle) {
-    throw new Error(
-      "Tiada kitaran aktif; tidak dapat merekod peristiwa audit untuk tindakan ini.",
-    );
-  }
-  return activeCycle.id;
-}
 
 // Creates a Q-STAR user end-to-end: an auth-provider account (via the
 // AuthProvider boundary), the app-owned qstar_users identity row, and
@@ -339,9 +328,8 @@ export async function createQstarUser(
     [user.id, input.initialRole],
   );
 
-  const cycleId = await resolveAuditCycleId();
   await recordAuditEvent({
-    cycleId,
+    cycleId: null,
     actorUserId: input.actorUserId ?? null,
     action: "qstar_user_created",
     afterValue: { userId: user.id, email: user.email, initialRole: input.initialRole },
@@ -360,9 +348,8 @@ export async function assignRole(input: AssignRoleInput): Promise<void> {
     [input.userId, input.role],
   );
 
-  const cycleId = await resolveAuditCycleId();
   await recordAuditEvent({
-    cycleId,
+    cycleId: null,
     actorUserId: input.actorUserId,
     action: "role_assigned",
     afterValue: { userId: input.userId, role: input.role },
@@ -426,9 +413,8 @@ export async function deactivateQstarUser(input: DeactivateQstarUserInput): Prom
     [input.userId],
   );
 
-  const cycleId = await resolveAuditCycleId();
   await recordAuditEvent({
-    cycleId,
+    cycleId: null,
     actorUserId: input.actorUserId,
     action: "qstar_user_deactivated",
     afterValue: { userId: input.userId },

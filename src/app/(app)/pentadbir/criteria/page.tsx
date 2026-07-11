@@ -8,6 +8,7 @@ import {
   type CriterionAssignmentSummary,
   type PtjAssignmentSummary,
 } from "@/lib/db/queries";
+import { ActionForm } from "./action-form";
 import { CreateUserForm } from "./create-user-form";
 import { assignCriterionAction, assignPtjUserAction, createUserAction, deactivateUserAction } from "./actions";
 
@@ -40,7 +41,7 @@ export default async function PentadbirCriteriaPage() {
 
   const activeCycle = await getActiveCycle();
   const users = await listQstarUsersWithRoles();
-  const peneratjuUsers = users.filter((user) => user.roles.includes("peneraju"));
+  const penerajuUsers = users.filter((user) => user.roles.includes("peneraju"));
   const ptjUsers = users.filter((user) => user.roles.includes("ptj"));
 
   let criteria: CriterionAssignmentSummary[] = [];
@@ -81,9 +82,9 @@ export default async function PentadbirCriteriaPage() {
                 <td>{user.isActive ? "Aktif" : "Tidak aktif"}</td>
                 <td>
                   {user.isActive && (
-                    <form action={deactivateUserAction.bind(null, user.id)}>
+                    <ActionForm action={deactivateUserAction.bind(null, user.id)}>
                       <button type="submit">Nyahaktifkan</button>
-                    </form>
+                    </ActionForm>
                   )}
                 </td>
               </tr>
@@ -120,19 +121,19 @@ export default async function PentadbirCriteriaPage() {
                       : criterion.assignedUsers.map((user) => user.fullName).join(", ")}
                   </td>
                   <td>
-                    <form action={assignCriterionAction.bind(null, criterion.id)}>
+                    <ActionForm action={assignCriterionAction.bind(null, criterion.id)}>
                       <select name={`peneraju-${criterion.id}`} defaultValue="" required>
                         <option value="" disabled>
                           Pilih Peneraju
                         </option>
-                        {peneratjuUsers.map((user) => (
+                        {penerajuUsers.map((user) => (
                           <option key={user.id} value={user.id}>
                             {user.fullName}
                           </option>
                         ))}
                       </select>
                       <button type="submit">Tugaskan</button>
-                    </form>
+                    </ActionForm>
                   </td>
                 </tr>
               ))}
@@ -165,7 +166,7 @@ export default async function PentadbirCriteriaPage() {
                       : ptj.assignedUsers.map((user) => user.fullName).join(", ")}
                   </td>
                   <td>
-                    <form action={assignPtjUserAction.bind(null, activeCycle.id, ptj.id)}>
+                    <ActionForm action={assignPtjUserAction.bind(null, activeCycle.id, ptj.id)}>
                       <select name={`ptj-user-${ptj.id}`} defaultValue="" required>
                         <option value="" disabled>
                           Pilih pengguna
@@ -177,7 +178,7 @@ export default async function PentadbirCriteriaPage() {
                         ))}
                       </select>
                       <button type="submit">Tugaskan</button>
-                    </form>
+                    </ActionForm>
                   </td>
                 </tr>
               ))}

@@ -8,7 +8,15 @@
 import { query } from "../db/client";
 
 export type RecordAuditEventInput = {
-  cycleId: string;
+  // Nullable (widened from Task 5's original `string`, Task 6 fix
+  // round 1): user/role/deactivation events (createQstarUser,
+  // assignRole, deactivateQstarUser) are genuinely cycle-independent --
+  // there is no cycle to attach them to, and guessing "whichever cycle
+  // happens to be active" would misrepresent the audit trail.
+  // audit_events.cycle_id is now a nullable column to match (see the
+  // migration), so this only relaxes the TS boundary to fit -- existing
+  // callers passing a definite cycleId are unaffected.
+  cycleId: string | null;
   criterionId?: string;
   // Nullable (widened from Task 5's original `string`): Task 6's
   // createQstarUser is also called for a bootstrap Pentadbir account
