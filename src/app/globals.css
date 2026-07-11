@@ -18,3 +18,150 @@ a {
   color: inherit;
   text-decoration: none;
 }
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+/* --- Login page ------------------------------------------------- */
+
+.auth-page {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: #f4f5f7;
+}
+
+.auth-brand {
+  padding: 24px 32px 0;
+}
+
+.auth-logo {
+  object-fit: contain;
+}
+
+.auth-card {
+  margin: auto;
+  width: 100%;
+  max-width: 380px;
+  padding: 32px;
+  background-color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.auth-card h1 {
+  font-size: 1.25rem;
+  margin-bottom: 4px;
+}
+
+.auth-subtitle {
+  color: #666;
+  font-size: 0.875rem;
+  margin-bottom: 24px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.auth-field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.auth-field input {
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+.auth-error {
+  color: #b3261e;
+  font-size: 0.875rem;
+  margin-bottom: 16px;
+}
+
+.auth-submit {
+  width: 100%;
+  padding: 10px 12px;
+  background-color: #00573f;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.auth-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* --- Authenticated app shell -------------------------------------- */
+
+.app-shell {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 24px;
+  background-color: #fff;
+  border-bottom: 1px solid #e2e2e2;
+}
+
+.app-shell-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-shell-logo {
+  object-fit: contain;
+}
+
+.app-shell-title {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.app-shell-nav {
+  display: flex;
+  gap: 16px;
+  flex: 1;
+}
+
+.app-shell-nav a {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  padding: 6px 4px;
+}
+
+.app-shell-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.app-shell-account button {
+  padding: 6px 12px;
+  background: none;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+.app-shell-content {
+  flex: 1;
+  padding: 24px;
+}
