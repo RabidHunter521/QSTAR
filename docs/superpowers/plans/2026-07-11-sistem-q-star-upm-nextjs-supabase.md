@@ -588,14 +588,177 @@ Add audit events with action values `criterion_draft_saved`, `criterion_evidence
 Run: `npm run test:e2e -- tests/e2e/qstar-workflow.spec.ts`
 Expected: Peneraju can save draft, upload one evidence file, submit after 71 valid scores, and cannot submit with 70 scores or missing evidence.
 
-## Task 6: Build Pentadbir Setup, Review, Lock, Generate, and Publish
+## Task 6: Build Pentadbir User, Role, and Assignment Management
+
+> **Inserted after initial planning (human-approved, see project audit notes):**
+> the original plan never scheduled any way for a Pentadbir to create user
+> accounts, assign roles, assign Peneraju to criteria, or assign users to
+> PTJs — despite the PRD requiring all of it (section 8.2: Pentadbir manages
+> "Peneraju, pengguna PTJ..."; acceptance criterion 2: "Pentadbir boleh
+> menugaskan beberapa orang kepada peranan Pentadbir, Peneraju dan PTJ").
+> Without this task, nobody — not even an initial Pentadbir — could ever log
+> in, since Q-STAR roles live in the app's own tables (`qstar_users`,
+> `qstar_user_roles`), not Supabase Auth metadata. This task fills that gap.
+> All subsequent tasks are renumbered by one (old Task 6 → Task 7, ...,
+> old Task 10 → Task 11).
 
 **Files:**
-- Create: `src/app/(app)/pentadbir/page.tsx`
-- Create: `src/app/(app)/pentadbir/criteria/page.tsx`
+- Create: `src/app/(app)/pentadbir/page.tsx` — Pentadbir overview, links to setup and review.
+- Create: `src/app/(app)/pentadbir/criteria/page.tsx` — user/role/assignment setup (matches this file's original File Structure description: "criteria, cycle, and assignment setup" — cycle/criteria authoring itself stays out of scope, seeded by Task 9's seed script; this page owns the "assignment setup" half).
+- Modify: `src/lib/auth/auth-provider.ts` — add a user-creation method to the `AuthProvider` interface.
+- Modify: `src/lib/auth/supabase-auth-provider.ts` — implement it via the Supabase Admin API.
+- Modify: `src/lib/db/commands.ts` — add user/role/assignment command functions.
+- Modify: `src/lib/db/queries.ts` — add list queries for users/roles/assignments.
+
+**Interfaces:**
+- Produces: `AuthProvider.createUser(email: string, password: string): Promise<AuthUser>`.
+- Produces: `createQstarUser(input: CreateQstarUserInput): Promise<{ id: string; email: string }>`.
+- Produces: `assignRole(input: AssignRoleInput): Promise<void>`.
+- Produces: `assignCriterion(input: AssignCriterionInput): Promise<void>`.
+- Produces: `assignPtjUser(input: AssignPtjUserInput): Promise<void>`.
+- Produces: `deactivateQstarUser(input: DeactivateQstarUserInput): Promise<void>`.
+
+- [ ] **Step 1: Extend the auth-provider boundary**
+
+Add to `src/lib/auth/auth-provider.ts`'s `AuthProvider` interface:
+
+```ts
+/**
+ * Creates a new auth-provider account for a UPM staff member with a
+ * Pentadbir-set temporary password. Implementations must reject
+ * non-UPM-domain emails themselves, same as signInWithPassword.
+ */
+createUser(email: string, password: string): Promise<AuthUser>;
+```
+
+Implement it in `src/lib/auth/supabase-auth-provider.ts` using `@supabase/supabase-js`'s
+`createClient(supabaseUrl, serviceRoleKey)` (the `SUPABASE_SERVICE_ROLE_KEY` env var
+already exists from Task 5's evidence storage adapter — reuse it, do not add a second
+service-role env var) and its `auth.admin.createUser({ email, password, email_confirm: true })`
+API. `email_confirm: true` is required because there is no email-confirmation flow in
+this app (PRD: Pentadbir provisions accounts directly, there is no public signup page).
+Reject non-`@upm.edu.my` emails via `isUpmEmail` before calling the admin API, matching
+`signInWithPassword`'s existing belt-and-suspenders pattern.
+
+- [ ] **Step 2: Implement user/role/assignment commands**
+
+Append to `src/lib/db/commands.ts`. Ground every column name in
+`supabase/migrations/202607110001_initial_qstar_schema.sql`: `qstar_users` (columns
+`email, full_name, auth_provider_id, is_active`), `qstar_user_roles` (unique on
+`user_id, role`), `criterion_assignments` (unique on `criterion_id, user_id`),
+`ptj_assignments` (unique on `cycle_id, ptj_id, user_id`).
+
+```ts
+export type CreateQstarUserInput = {
+  email: string;
+  fullName: string;
+  temporaryPassword: string;
+  initialRole: "pentadbir" | "peneraju" | "ptj";
+  actorUserId?: string;
+};
+
+export type AssignRoleInput = {
+  userId: string;
+  role: "pentadbir" | "peneraju" | "ptj";
+  actorUserId: string;
+};
+
+export type AssignCriterionInput = {
+  criterionId: string;
+  userId: string;
+  assignedBy: string;
+};
+
+export type AssignPtjUserInput = {
+  cycleId: string;
+  ptjId: string;
+  userId: string;
+  assignedBy: string;
+};
+
+export type DeactivateQstarUserInput = {
+  userId: string;
+  actorUserId: string;
+};
+```
+
+- `createQstarUser`: validate `isUpmEmail(input.email)`, call
+  `authProvider.createUser(input.email, input.temporaryPassword)` to get the auth
+  account, then `insert into qstar_users (email, full_name, auth_provider_id, is_active) values ($1, $2, $3, true)`,
+  then `insert into qstar_user_roles (user_id, role) values ($1, $2)`, then
+  `recordAuditEvent` with action `qstar_user_created`, `actorUserId: input.actorUserId ?? null`
+  (nullable so the seed script's bootstrap Pentadbir — which has no prior actor — can
+  call this too; `audit_events.actor_user_id` is already a nullable column). **Known,
+  accepted limitation:** if the `qstar_users`/`qstar_user_roles` insert fails after the
+  auth-provider account was already created (e.g. a duplicate email race), this task
+  does not roll back the orphaned auth-provider account — document this in your report
+  as a disclosed limitation, not a silent gap; building cross-system distributed
+  rollback is out of scope for this task's size.
+- `assignRole`: `insert into qstar_user_roles (user_id, role) values ($1, $2) on conflict (user_id, role) do nothing`,
+  `recordAuditEvent` action `role_assigned`.
+- `assignCriterion`: `insert into criterion_assignments (criterion_id, user_id, assigned_by) values ($1, $2, $3) on conflict (criterion_id, user_id) do nothing`,
+  `recordAuditEvent` action `criterion_assigned` (include `criterionId` on the event).
+- `assignPtjUser`: `insert into ptj_assignments (cycle_id, ptj_id, user_id, assigned_by) values ($1, $2, $3, $4) on conflict (cycle_id, ptj_id, user_id) do nothing`,
+  `recordAuditEvent` action `ptj_user_assigned`.
+- `deactivateQstarUser`: `update qstar_users set is_active = false, updated_at = now() where id = $1`,
+  `recordAuditEvent` action `qstar_user_deactivated`. This is the access-revocation lever
+  (matches `getQstarSession()`'s existing `is_active` check from Task 3) — granular
+  per-role/per-assignment revoke is out of scope for this task; deactivation is
+  all-or-nothing by design for this pass.
+
+These functions must be plain, framework-agnostic exports (no Next.js request-scoped
+assumptions) — Task 9's seed script calls `createQstarUser`/`assignRole` directly from
+a standalone `tsx` script, the same way it already imports `query()` from
+`src/lib/db/client.ts`, so nothing here may depend on cookies, headers, or a request
+context.
+
+- [ ] **Step 3: Add list queries**
+
+Append to `src/lib/db/queries.ts`, following the existing style from Task 3:
+`listQstarUsersWithRoles()` (join `qstar_users` + `qstar_user_roles`, one row per user
+with a `roles: string[]`), a query for the active cycle's criteria with their current
+`criterion_assignments` (join `criteria` + `criterion_assignments` + `qstar_users`,
+filtered to `cycles.status = 'active'`), and a query for PTJs with their current
+`ptj_assignments` for the active cycle.
+
+- [ ] **Step 4: Build the Pentadbir pages**
+
+Create `src/app/(app)/pentadbir/page.tsx` (Server Component): check
+`session.roles.includes("pentadbir")` (`redirect("/dashboard")` if not, same per-role
+pattern Task 5 established), show the active cycle's name and basic counts (criteria,
+PTJs, users), and link to `/pentadbir/criteria` and `/pentadbir/review` (the review/
+lock/publish page Task 7 builds).
+
+Create `src/app/(app)/pentadbir/criteria/page.tsx` (Server Component): same role
+check. Three sections, each backed by a Server Action calling the Step 2 commands:
+1. User list (from Step 3's query) with a "create user" form (email, full name,
+   temporary password, initial role) and a "deactivate" action per user.
+2. The active cycle's criteria, each with an assign-Peneraju control (select from
+   users with the `peneraju` role) calling `assignCriterion`.
+3. The 71 PTJs, each with an assign-user control (select from users with the `ptj`
+   role) calling `assignPtjUser`.
+
+- [ ] **Step 5: Verify**
+
+No new pure functions are introduced in this task (everything touches the auth
+provider or the database), so — consistent with Task 3's precedent for auth-provider
+work with no live Supabase/Postgres instance available in this environment — run:
+
+Run: `npm run test` (confirm no regressions in existing tests)
+Run: `npx tsc --noEmit` and `npx next lint` (confirm no errors)
+
+Document in your report, same disclosure pattern as Tasks 3 and 5, that user
+creation, role/criterion/PTJ assignment, and deactivation are implemented but
+unverified against a live database — deferred to Task 11 (End-to-End Workflow
+Verification), which now also depends on Task 9 seeding a bootstrap Pentadbir account
+using these same commands.
+
+## Task 7: Build Pentadbir Review, Lock, Generate, and Publish
+
+**Files:**
 - Create: `src/app/(app)/pentadbir/review/page.tsx`
-- Create: `src/lib/domain/audit.ts`
-- Create: `src/lib/domain/publication.ts`
+- Modify: `src/lib/domain/audit.ts` (already created by Task 5 — this task adds no new file, only new usages)
+- Modify: `src/lib/domain/publication.ts` (already created by Task 4 — `publishCycle` below must call the existing `canPublishCycle`, not re-derive the rule)
 - Create: `src/lib/export/excel.ts`
 - Create: `src/lib/export/pdf.ts`
 - Modify: `src/lib/db/commands.ts`
@@ -653,29 +816,28 @@ export type PublishCycleInput = {
 
 - [ ] **Step 5: Publish immutable snapshot**
 
-`publishCycle` must insert into `publication_snapshots`, `published_ptj_results`, `published_criterion_results`, and `published_files` in one database transaction. It must reject publication until all criteria are approved or locked.
+`publishCycle` must insert into `publication_snapshots`, `published_ptj_results`, `published_criterion_results`, and `published_files` in one database transaction. It must call the existing `canPublishCycle` from `src/lib/domain/publication.ts` (Task 4) to decide whether the cycle may publish — build its `CyclePublicationState` from the cycle's `criterion_submissions` rows — rather than re-deriving the approved/locked check inline; reject with `canPublishCycle`'s own `reason` when it returns `canPublish: false`.
 
-- [ ] **Step 6: Verify publication rules**
+- [ ] **Step 6: Verify**
 
-Run: `npm run test -- tests/domain/publication.test.ts`
-Expected: cycle cannot publish with returned/draft criteria, can publish after all criteria are approved, and uses one snapshot ID for Excel/PDF/dashboard data.
+`tests/domain/publication.test.ts` (Task 4) already covers `canPublishCycle` itself and needs no changes. This task's own functions (`returnCriterion`, `adminEditScore`, `approveCriterion`, `publishCycle`, Excel/PDF generation) all touch the database or the filesystem and cannot be unit-tested without a live Postgres instance in this environment — consistent with Tasks 3/5/6's precedent, defer their behavioral verification to Task 11.
 
-## Task 7: Build Dashboards and Official Views
+Run: `npm run test` (confirm no regressions in existing tests, including `publication.test.ts`)
+Run: `npx tsc --noEmit` and `npx next lint` (confirm no errors)
+
+## Task 8: Build Dashboards and Official Views
 
 **Files:**
 - Create: `src/app/(app)/dashboard/page.tsx`
 - Create: `src/app/(app)/ptj/page.tsx`
 - Create: `src/components/dashboard-cards.tsx`
 - Create: `src/components/status-badge.tsx`
-- Modify: `src/app/(app)/layout.tsx`
 
 **Interfaces:**
 - Produces: Dashboard Keseluruhan UPM for any authenticated `@upm.edu.my` user.
 - Produces: Dashboard PTJ that shows own score details and full ranking list without other PTJ scores.
 
-- [ ] **Step 1: Add app shell with logo**
-
-Create `src/components/app-shell.tsx` with `public/logo.png` rendered at top-left and menu items from `getAllowedModules(session)`.
+- [ ] **Step 1: (superseded)** `src/components/app-shell.tsx` and the `(app)/layout.tsx` logo/menu wiring this step originally described were already built in Task 3 — nothing to do here. Proceed to Step 2.
 
 - [ ] **Step 2: Build global dashboard**
 
@@ -689,12 +851,17 @@ Read only from `published_ptj_results` for the user's assigned PTJ. Show own tot
 
 The PTJ benchmarking list must select only `rank` and `ptj_name` for all other PTJ rows. It must not return `total_score`, component totals, or criterion scores for other PTJs.
 
-- [ ] **Step 5: Verify dashboard access**
+- [ ] **Step 5: Verify**
 
-Run: `npm run test:e2e -- tests/e2e/qstar-workflow.spec.ts`
-Expected: global dashboard is hidden before publication, visible after publication, PTJ dashboard shows own score, and PTJ benchmarking hides other scores.
+Dashboard access rules require a live published snapshot to exercise end to end — no
+live Supabase/Postgres instance is available in this environment (same limitation
+Tasks 3/5/6/7 already documented). Defer behavioral verification of "hidden before
+publication, visible after, PTJ scores hidden from benchmarking" to Task 11.
 
-## Task 8: Seed Q-STAR Components, Criteria, and 71 PTJ
+Run: `npm run test` (confirm no regressions)
+Run: `npx tsc --noEmit` and `npx next lint` (confirm no errors)
+
+## Task 9: Seed Q-STAR Components, Criteria, and 71 PTJ
 
 **Files:**
 - Create: `scripts/seed-qstar.ts`
@@ -705,6 +872,8 @@ Expected: global dashboard is hidden before publication, visible after publicati
 - Produces: A, B, and C component records matching the PRD.
 - Produces: fourteen criteria matching section 6.0.
 - Produces: exactly 71 PTJ records from the approved UPM list.
+- Produces: one bootstrap Pentadbir account, so the system is loginable at all
+  (added per Task 6's insertion — see that task's header note).
 
 - [ ] **Step 1: Add seed script**
 
@@ -722,12 +891,25 @@ const components = [
 ];
 ```
 
+- [ ] **Step 2b: Seed a bootstrap Pentadbir account**
+
+Import and call `createQstarUser` and `assignRole` from `src/lib/db/commands.ts`
+(Task 6) directly — do not duplicate their logic in this script. Seed one account with
+email `pentadbir@upm.edu.my`, a documented temporary password (read from a
+`SEED_PENTADBIR_PASSWORD` env var, not hardcoded in the script, so it isn't committed
+to the repo), full name `"Pentadbir Sistem"`, and `initialRole: "pentadbir"`. Skip
+seeding it (log a message, don't error) if a `qstar_users` row with that email already
+exists, so the script stays re-runnable. This is the only account Task 11's e2e suite
+can rely on existing — everything else it needs (Peneraju/PTJ test accounts,
+assignments) must be created through Task 6's UI/commands within the e2e test itself,
+logged in as this bootstrap Pentadbir, not pre-seeded here.
+
 - [ ] **Step 3: Verify seed**
 
 Run: `npm run seed:qstar`
 Expected: database contains one active cycle, three components, fourteen criteria, and exactly 71 PTJ.
 
-## Task 9: Build Migration and Handover Package for UPM Stack
+## Task 10: Build Migration and Handover Package for UPM Stack
 
 **Files:**
 - Create: `docs/handover/migration.md`
@@ -819,7 +1001,7 @@ main().catch((error) => {
 Run: `npm run verify:handover`
 Expected: every expected table prints one count and the command exits with code 0.
 
-## Task 10: End-to-End Workflow Verification
+## Task 11: End-to-End Workflow Verification
 
 **Files:**
 - Create: `tests/e2e/qstar-workflow.spec.ts`
