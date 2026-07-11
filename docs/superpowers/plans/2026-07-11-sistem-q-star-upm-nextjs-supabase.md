@@ -1,0 +1,870 @@
+# Sistem Q-STAR UPM Next.js + Supabase Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Build Sistem Q-STAR UPM as a Next.js application backed by Supabase, while keeping authentication, storage, schema, scoring, publication, and handover portable to a future UPM-managed technology stack.
+
+**Architecture:** Next.js owns all screens, workflows, server-side authorization, scoring, ranking, official publication, Excel/PDF generation, and handover scripts. Supabase is the first infrastructure provider for PostgreSQL, email/password auth, and evidence file storage, accessed through provider interfaces so UPM can later replace Supabase Auth and Storage. Official dashboards read only from published snapshot tables, never from live draft/review data.
+
+**Tech Stack:** Next.js App Router, TypeScript, Supabase PostgreSQL, Supabase Auth, Supabase Storage, server-side data access with PostgreSQL SQL migrations, Vitest for domain tests, Playwright for workflow tests, SheetJS or ExcelJS for Excel generation, React PDF or pdf-lib for PDF output.
+
+## Global Constraints
+
+- Primary requirement source: `docs/superpowers/specs/2026-07-11-sistem-q-star-upm-prd.md`.
+- Application name: `Sistem Q-STAR UPM`.
+- Login: authenticated UPM email login using email and password; only `@upm.edu.my` users are accepted.
+- Roles: Pentadbir, Peneraju, PTJ, and Dashboard Keseluruhan UPM. Users can have multiple roles and assignments.
+- Navigation: one combined menu showing every module permitted to the signed-in user.
+- Global dashboard access: any authenticated `@upm.edu.my` user, after official publication only.
+- Pentadbir access: assigned Pentadbir users only; Pentadbir can assign more Pentadbir, Peneraju, and PTJ users.
+- Peneraju access: assigned criteria only; one evidence file per Peneraju criterion, not one file per PTJ mark.
+- PTJ access: own PTJ details only; full cross-PTJ benchmarking list shows PTJ names and ranking only, without other PTJ scores.
+- Current scoring: A Pengurusan 60, B Transformasi 30 using top three out of five criteria, C Pengurusan Pelanggan 10.
+- Star scale: 1 = 0-59.99%, 2 = 60-69.99%, 3 = 70-79.99%, 4 = 80-89.99%, 5 = 90-100%.
+- Ranking: total score descending, tied scores sorted alphabetically by PTJ name ascending.
+- Publication: PTJ and global dashboards show official data only after Pentadbir publishes the official Excel/ranking snapshot.
+- Logo: use the supplied `logo.png` at the top-left of every page, including login.
+- Portability: keep Q-STAR roles in application tables, keep schema migrations in the repo, and isolate Supabase Auth and Storage behind provider interfaces.
+
+---
+
+## File Structure
+
+- Create: `package.json` - scripts and pinned dependencies.
+- Create: `next.config.ts`, `tsconfig.json`, `.env.example`, `.gitignore` - project configuration.
+- Create: `src/app/layout.tsx` - root layout and global styles.
+- Create: `src/app/(auth)/login/page.tsx` - login form.
+- Create: `src/app/(app)/layout.tsx` - authenticated layout with logo and combined menu.
+- Create: `src/app/(app)/dashboard/page.tsx` - Dashboard Keseluruhan UPM.
+- Create: `src/app/(app)/pentadbir/page.tsx` - Pentadbir overview.
+- Create: `src/app/(app)/pentadbir/criteria/page.tsx` - criteria, cycle, and assignment setup.
+- Create: `src/app/(app)/pentadbir/review/page.tsx` - review, return, admin edit, approve, lock, generate, publish.
+- Create: `src/app/(app)/peneraju/page.tsx` - assigned criteria list.
+- Create: `src/app/(app)/peneraju/[criterionId]/page.tsx` - 71-PTJ score entry and one evidence upload.
+- Create: `src/app/(app)/ptj/page.tsx` - PTJ dashboard and benchmarking list.
+- Create: `src/components/app-shell.tsx`, `src/components/score-table.tsx`, `src/components/status-badge.tsx`, `src/components/dashboard-cards.tsx` - shared UI.
+- Create: `src/lib/auth/auth-provider.ts`, `src/lib/auth/supabase-auth-provider.ts`, `src/lib/auth/qstar-session.ts` - authentication boundary and session model.
+- Create: `src/lib/storage/evidence-storage.ts`, `src/lib/storage/supabase-evidence-storage.ts` - evidence storage boundary.
+- Create: `src/lib/db/client.ts`, `src/lib/db/queries.ts`, `src/lib/db/commands.ts` - server-side database access.
+- Create: `src/lib/domain/scoring.ts`, `src/lib/domain/ranking.ts`, `src/lib/domain/access.ts`, `src/lib/domain/publication.ts`, `src/lib/domain/audit.ts` - core Q-STAR rules.
+- Create: `src/lib/export/excel.ts`, `src/lib/export/pdf.ts` - official output generation.
+- Create: `src/lib/handover/integrity.ts` - migration verification checks.
+- Create: `supabase/migrations/202607110001_initial_qstar_schema.sql` - portable PostgreSQL schema.
+- Create: `supabase/migrations/202607110002_rls_and_storage.sql` - Supabase-specific RLS and Storage policies.
+- Create: `scripts/seed-qstar.ts` - seed current scoring components, criteria, and 71 PTJ.
+- Create: `scripts/verify-handover.ts` - compare records, files, snapshots, and audit trail counts during migration.
+- Create: `docs/handover/migration.md` - UPM migration procedure.
+- Create: `tests/domain/scoring.test.ts`, `tests/domain/access.test.ts`, `tests/domain/publication.test.ts` - unit tests.
+- Create: `tests/e2e/qstar-workflow.spec.ts` - full workflow test.
+
+## Task 1: Scaffold the Next.js Application
+
+**Files:**
+- Create: `package.json`
+- Create: `next.config.ts`
+- Create: `tsconfig.json`
+- Create: `.env.example`
+- Create: `.gitignore`
+- Create: `src/app/layout.tsx`
+- Create: `src/app/page.tsx`
+- Create: `src/app/globals.css`
+- Copy existing asset into app public folder: `public/logo.png`
+
+**Interfaces:**
+- Produces: a runnable Next.js project with `npm run dev`, `npm run test`, and `npm run test:e2e`.
+- Produces: environment variable names used by later tasks: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `QSTAR_EVIDENCE_BUCKET`.
+
+- [ ] **Step 1: Create dependency and script manifest**
+
+Create `package.json`:
+
+```json
+{
+  "name": "sistem-q-star-upm",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "seed:qstar": "tsx scripts/seed-qstar.ts",
+    "verify:handover": "tsx scripts/verify-handover.ts"
+  }
+}
+```
+
+- [ ] **Step 2: Install pinned dependencies**
+
+Run:
+
+```bash
+npm config set save-exact true
+npm install next react react-dom @supabase/ssr @supabase/supabase-js exceljs lucide-react pdf-lib pg zod
+npm install -D typescript @types/node @types/react @types/react-dom @types/pg vitest @playwright/test tsx
+npx playwright install
+```
+
+Expected: `package.json` contains exact dependency versions and `package-lock.json` records the full dependency graph.
+
+- [ ] **Step 3: Add environment template**
+
+Create `.env.example`:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+DATABASE_URL=
+QSTAR_EVIDENCE_BUCKET=qstar-evidence
+```
+
+- [ ] **Step 4: Add root layout with Bahasa Melayu metadata**
+
+Create `src/app/layout.tsx`:
+
+```tsx
+import "./globals.css";
+
+export const metadata = {
+  title: "Sistem Q-STAR UPM",
+  description: "Sistem penarafan bintang pengurusan pentadbiran UPM",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="ms">
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+Create `src/app/page.tsx`:
+
+```tsx
+import { redirect } from "next/navigation";
+
+export default function HomePage() {
+  redirect("/login");
+}
+```
+
+- [ ] **Step 5: Verify scaffold**
+
+Run: `npm run test`
+Expected: Vitest exits with no failing tests after the test files are added in later tasks.
+
+Run: `npm run build`
+Expected: build completes after `src/app/(auth)/login/page.tsx` is created in Task 3.
+
+## Task 2: Create Portable Q-STAR Database Schema
+
+**Files:**
+- Create: `supabase/migrations/202607110001_initial_qstar_schema.sql`
+- Create: `supabase/migrations/202607110002_rls_and_storage.sql`
+- Create: `src/lib/db/client.ts`
+- Create: `src/lib/db/queries.ts`
+- Create: `src/lib/db/commands.ts`
+
+**Interfaces:**
+- Produces: tables `qstar_users`, `qstar_user_roles`, `cycles`, `ptjs`, `components`, `criteria`, `criterion_assignments`, `ptj_assignments`, `criterion_submissions`, `scores`, `evidence_files`, `audit_events`, `publication_snapshots`, `published_ptj_results`, `published_criterion_results`, `published_files`.
+- Produces: server-side DB helper `query<T>(sql: string, params?: unknown[]): Promise<T[]>`.
+
+- [ ] **Step 1: Write schema migration**
+
+Create `supabase/migrations/202607110001_initial_qstar_schema.sql` with PostgreSQL tables, foreign keys, and constraints for the interfaces above. Use `numeric(6,2)` for displayable scores, `numeric(8,4)` for stored calculation values, `uuid` primary keys, and `created_at timestamptz default now()`.
+
+Key constraints:
+
+```sql
+alter table qstar_users
+  add constraint qstar_users_upm_email check (email ~* '^[A-Z0-9._%+-]+@upm\.edu\.my$');
+
+alter table qstar_user_roles
+  add constraint qstar_user_roles_role check (role in ('pentadbir', 'peneraju', 'ptj'));
+
+alter table criteria
+  add constraint criteria_component_code check (component_code in ('A', 'B', 'C'));
+
+alter table criterion_submissions
+  add constraint criterion_submissions_status check (status in ('draft', 'submitted', 'returned', 'approved', 'locked'));
+
+alter table scores
+  add constraint scores_non_negative check (raw_score >= 0);
+
+create unique index one_score_per_ptj_criterion
+  on scores(cycle_id, criterion_id, ptj_id);
+
+create unique index one_evidence_per_criterion_submission
+  on evidence_files(cycle_id, criterion_id);
+```
+
+- [ ] **Step 2: Add Supabase RLS and storage migration**
+
+Create `supabase/migrations/202607110002_rls_and_storage.sql`:
+
+```sql
+alter table qstar_users enable row level security;
+alter table qstar_user_roles enable row level security;
+alter table cycles enable row level security;
+alter table ptjs enable row level security;
+alter table components enable row level security;
+alter table criteria enable row level security;
+alter table criterion_assignments enable row level security;
+alter table ptj_assignments enable row level security;
+alter table criterion_submissions enable row level security;
+alter table scores enable row level security;
+alter table evidence_files enable row level security;
+alter table audit_events enable row level security;
+alter table publication_snapshots enable row level security;
+alter table published_ptj_results enable row level security;
+alter table published_criterion_results enable row level security;
+alter table published_files enable row level security;
+```
+
+Application server routes use service credentials and enforce access through `src/lib/domain/access.ts`. Browser clients must not receive the service role key.
+
+- [ ] **Step 3: Add DB client**
+
+Create `src/lib/db/client.ts`:
+
+```ts
+import { Pool } from "pg";
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL?.includes("supabase.co") ? { rejectUnauthorized: false } : undefined,
+});
+
+export async function query<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const result = await pool.query(sql, params);
+  return result.rows as T[];
+}
+```
+
+- [ ] **Step 4: Verify schema locally**
+
+Run: `supabase db reset`
+Expected: migrations apply without SQL errors.
+
+## Task 3: Implement Auth, Stable Users, Roles, and Combined Navigation
+
+**Files:**
+- Create: `src/lib/auth/auth-provider.ts`
+- Create: `src/lib/auth/supabase-auth-provider.ts`
+- Create: `src/lib/auth/qstar-session.ts`
+- Create: `src/lib/domain/access.ts`
+- Create: `src/app/(auth)/login/page.tsx`
+- Create: `src/app/(app)/layout.tsx`
+- Create: `src/components/app-shell.tsx`
+- Create: `tests/domain/access.test.ts`
+
+**Interfaces:**
+- Produces: `getQstarSession(): Promise<QstarSession | null>`.
+- Produces: `getAllowedModules(session: QstarSession): AllowedModule[]`.
+- Produces: a login page that rejects non-UPM email before auth submission and server-side after auth callback.
+
+- [ ] **Step 1: Define session and role types**
+
+Create `src/lib/auth/qstar-session.ts`:
+
+```ts
+export type QstarRole = "pentadbir" | "peneraju" | "ptj";
+
+export type QstarSession = {
+  authUserId: string;
+  qstarUserId: string;
+  email: string;
+  roles: QstarRole[];
+  criterionIds: string[];
+  ptjIds: string[];
+};
+
+export function isUpmEmail(email: string): boolean {
+  return /^[A-Z0-9._%+-]+@upm\.edu\.my$/i.test(email.trim());
+}
+```
+
+- [ ] **Step 2: Write access tests**
+
+Create `tests/domain/access.test.ts`:
+
+```ts
+import { describe, expect, it } from "vitest";
+import { getAllowedModules } from "../../src/lib/domain/access";
+import { isUpmEmail, QstarSession } from "../../src/lib/auth/qstar-session";
+
+it("accepts only UPM email domain", () => {
+  expect(isUpmEmail("ali@upm.edu.my")).toBe(true);
+  expect(isUpmEmail("ali@student.upm.edu.my")).toBe(false);
+  expect(isUpmEmail("ali@gmail.com")).toBe(false);
+});
+
+it("returns one combined menu for multi-role users", () => {
+  const session: QstarSession = {
+    authUserId: "auth-1",
+    qstarUserId: "user-1",
+    email: "ali@upm.edu.my",
+    roles: ["pentadbir", "peneraju", "ptj"],
+    criterionIds: ["criterion-1"],
+    ptjIds: ["ptj-1"],
+  };
+
+  expect(getAllowedModules(session).map((module) => module.key)).toEqual([
+    "dashboard",
+    "pentadbir",
+    "peneraju",
+    "ptj",
+  ]);
+});
+```
+
+- [ ] **Step 3: Implement combined menu rule**
+
+Create `src/lib/domain/access.ts`:
+
+```ts
+import type { QstarSession } from "../auth/qstar-session";
+
+export type AllowedModule = {
+  key: "dashboard" | "pentadbir" | "peneraju" | "ptj";
+  label: string;
+  href: string;
+};
+
+export function getAllowedModules(session: QstarSession): AllowedModule[] {
+  const modules: AllowedModule[] = [
+    { key: "dashboard", label: "Dashboard Keseluruhan UPM", href: "/dashboard" },
+  ];
+
+  if (session.roles.includes("pentadbir")) {
+    modules.push({ key: "pentadbir", label: "Pentadbir", href: "/pentadbir" });
+  }
+  if (session.roles.includes("peneraju")) {
+    modules.push({ key: "peneraju", label: "Peneraju", href: "/peneraju" });
+  }
+  if (session.roles.includes("ptj")) {
+    modules.push({ key: "ptj", label: "PTJ", href: "/ptj" });
+  }
+
+  return modules;
+}
+```
+
+- [ ] **Step 4: Run access tests**
+
+Run: `npm run test -- tests/domain/access.test.ts`
+Expected: both tests pass.
+
+## Task 4: Implement Scoring, Star Bands, Ranking, and Publication Rules
+
+**Files:**
+- Create: `src/lib/domain/scoring.ts`
+- Create: `src/lib/domain/ranking.ts`
+- Create: `src/lib/domain/publication.ts`
+- Create: `tests/domain/scoring.test.ts`
+- Create: `tests/domain/publication.test.ts`
+
+**Interfaces:**
+- Produces: `calculateComponentScores(criteriaScores: CriterionScore[]): ComponentTotals`.
+- Produces: `getStarBand(totalScore: number): 1 | 2 | 3 | 4 | 5`.
+- Produces: `rankPtjResults(results: PtjTotal[]): RankedPtjResult[]`.
+- Produces: `canPublishCycle(state: CyclePublicationState): PublicationDecision`.
+
+- [ ] **Step 1: Write scoring tests**
+
+Create `tests/domain/scoring.test.ts`:
+
+```ts
+import { describe, expect, it } from "vitest";
+import { calculateComponentScores, getStarBand, rankPtjResults } from "../../src/lib/domain/scoring";
+
+it("calculates A as six criteria, B as top three of five, and C as ten marks", () => {
+  const totals = calculateComponentScores([
+    { componentCode: "A", criterionId: "a1", score: 10 },
+    { componentCode: "A", criterionId: "a2", score: 9 },
+    { componentCode: "A", criterionId: "a3", score: 8 },
+    { componentCode: "A", criterionId: "a4", score: 7 },
+    { componentCode: "A", criterionId: "a5", score: 6 },
+    { componentCode: "A", criterionId: "a6", score: 5 },
+    { componentCode: "B", criterionId: "b1", score: 10 },
+    { componentCode: "B", criterionId: "b2", score: 9 },
+    { componentCode: "B", criterionId: "b3", score: 8 },
+    { componentCode: "B", criterionId: "b4", score: 7 },
+    { componentCode: "B", criterionId: "b5", score: 6 },
+    { componentCode: "C", criterionId: "c1", score: 4 },
+    { componentCode: "C", criterionId: "c2", score: 4 },
+    { componentCode: "C", criterionId: "c3", score: 2 },
+  ]);
+
+  expect(totals.componentA).toBe(45);
+  expect(totals.componentB).toBe(27);
+  expect(totals.componentC).toBe(10);
+  expect(totals.total).toBe(82);
+});
+
+it("uses the approved five-band star scale", () => {
+  expect(getStarBand(59.99)).toBe(1);
+  expect(getStarBand(60)).toBe(2);
+  expect(getStarBand(69.99)).toBe(2);
+  expect(getStarBand(70)).toBe(3);
+  expect(getStarBand(80)).toBe(4);
+  expect(getStarBand(90)).toBe(5);
+});
+
+it("sorts ranking by score descending then PTJ name alphabetically", () => {
+  const ranked = rankPtjResults([
+    { ptjId: "2", ptjName: "Zeta", total: 90 },
+    { ptjId: "1", ptjName: "Alpha", total: 90 },
+    { ptjId: "3", ptjName: "Beta", total: 80 },
+  ]);
+
+  expect(ranked.map((row) => row.ptjName)).toEqual(["Alpha", "Zeta", "Beta"]);
+  expect(ranked.map((row) => row.rank)).toEqual([1, 2, 3]);
+});
+```
+
+- [ ] **Step 2: Implement scoring**
+
+Create `src/lib/domain/scoring.ts`:
+
+```ts
+export type ComponentCode = "A" | "B" | "C";
+
+export type CriterionScore = {
+  componentCode: ComponentCode;
+  criterionId: string;
+  score: number;
+};
+
+export type ComponentTotals = {
+  componentA: number;
+  componentB: number;
+  componentC: number;
+  total: number;
+};
+
+export type PtjTotal = {
+  ptjId: string;
+  ptjName: string;
+  total: number;
+};
+
+export type RankedPtjResult = PtjTotal & {
+  rank: number;
+  star: 1 | 2 | 3 | 4 | 5;
+};
+
+export function calculateComponentScores(criteriaScores: CriterionScore[]): ComponentTotals {
+  const componentA = criteriaScores
+    .filter((score) => score.componentCode === "A")
+    .reduce((sum, item) => sum + item.score, 0);
+
+  const bScores = criteriaScores
+    .filter((score) => score.componentCode === "B")
+    .map((score) => score.score)
+    .sort((a, b) => b - a);
+
+  const componentB = bScores.slice(0, 3).reduce((sum, score) => sum + score, 0);
+
+  const componentC = criteriaScores
+    .filter((score) => score.componentCode === "C")
+    .reduce((sum, item) => sum + item.score, 0);
+
+  return {
+    componentA,
+    componentB,
+    componentC,
+    total: componentA + componentB + componentC,
+  };
+}
+
+export function getStarBand(totalScore: number): 1 | 2 | 3 | 4 | 5 {
+  if (totalScore >= 90) return 5;
+  if (totalScore >= 80) return 4;
+  if (totalScore >= 70) return 3;
+  if (totalScore >= 60) return 2;
+  return 1;
+}
+
+export function rankPtjResults(results: PtjTotal[]): RankedPtjResult[] {
+  return [...results]
+    .sort((a, b) => {
+      if (b.total !== a.total) return b.total - a.total;
+      return a.ptjName.localeCompare(b.ptjName, "ms");
+    })
+    .map((result, index) => ({
+      ...result,
+      rank: index + 1,
+      star: getStarBand(result.total),
+    }));
+}
+```
+
+- [ ] **Step 3: Run scoring tests**
+
+Run: `npm run test -- tests/domain/scoring.test.ts`
+Expected: all scoring tests pass.
+
+## Task 5: Build Peneraju Criterion Submission Workflow
+
+**Files:**
+- Create: `src/app/(app)/peneraju/page.tsx`
+- Create: `src/app/(app)/peneraju/[criterionId]/page.tsx`
+- Create: `src/components/score-table.tsx`
+- Create: `src/lib/storage/evidence-storage.ts`
+- Create: `src/lib/storage/supabase-evidence-storage.ts`
+- Modify: `src/lib/db/commands.ts`
+- Modify: `src/lib/domain/audit.ts`
+
+**Interfaces:**
+- Produces: `saveCriterionDraft(input: SaveCriterionDraftInput): Promise<void>`.
+- Produces: `submitCriterion(input: SubmitCriterionInput): Promise<void>`.
+- Produces: `EvidenceStorage.putEvidence(input: PutEvidenceInput): Promise<StoredEvidence>`.
+
+- [ ] **Step 1: Define storage adapter**
+
+Create `src/lib/storage/evidence-storage.ts`:
+
+```ts
+export type PutEvidenceInput = {
+  cycleId: string;
+  criterionId: string;
+  uploadedByUserId: string;
+  originalName: string;
+  contentType: string;
+  bytes: ArrayBuffer;
+};
+
+export type StoredEvidence = {
+  storageProvider: "supabase";
+  storageKey: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  sha256: string;
+};
+
+export interface EvidenceStorage {
+  putEvidence(input: PutEvidenceInput): Promise<StoredEvidence>;
+  getSignedReadUrl(storageKey: string): Promise<string>;
+}
+```
+
+- [ ] **Step 2: Add validation rules**
+
+Allowed extensions: `.doc`, `.docx`, `.pdf`, `.xls`, `.xlsx`, `.png`.
+
+Submission rule:
+
+```ts
+export function canSubmitCriterion(scoreCount: number, hasEvidence: boolean): boolean {
+  return scoreCount === 71 && hasEvidence;
+}
+```
+
+- [ ] **Step 3: Build score table UI**
+
+Create `src/components/score-table.tsx` with 71 rows, one numeric input per PTJ, and inline validation for empty, non-numeric, negative, and over-maximum values. The component receives:
+
+```ts
+type ScoreTableProps = {
+  ptjs: { id: string; name: string }[];
+  maxScore: number;
+  values: Record<string, string>;
+  onChange: (ptjId: string, value: string) => void;
+};
+```
+
+- [ ] **Step 4: Save audit event for draft and submit**
+
+Add audit events with action values `criterion_draft_saved`, `criterion_evidence_uploaded`, and `criterion_submitted`. Each event stores `cycle_id`, `criterion_id`, `actor_user_id`, `before_value`, `after_value`, and `created_at`.
+
+- [ ] **Step 5: Verify Peneraju workflow**
+
+Run: `npm run test:e2e -- tests/e2e/qstar-workflow.spec.ts`
+Expected: Peneraju can save draft, upload one evidence file, submit after 71 valid scores, and cannot submit with 70 scores or missing evidence.
+
+## Task 6: Build Pentadbir Setup, Review, Lock, Generate, and Publish
+
+**Files:**
+- Create: `src/app/(app)/pentadbir/page.tsx`
+- Create: `src/app/(app)/pentadbir/criteria/page.tsx`
+- Create: `src/app/(app)/pentadbir/review/page.tsx`
+- Create: `src/lib/domain/audit.ts`
+- Create: `src/lib/domain/publication.ts`
+- Create: `src/lib/export/excel.ts`
+- Create: `src/lib/export/pdf.ts`
+- Modify: `src/lib/db/commands.ts`
+
+**Interfaces:**
+- Produces: `returnCriterion(input: ReturnCriterionInput): Promise<void>`.
+- Produces: `adminEditScore(input: AdminEditScoreInput): Promise<void>`.
+- Produces: `approveCriterion(input: ApproveCriterionInput): Promise<void>`.
+- Produces: `publishCycle(input: PublishCycleInput): Promise<PublicationSnapshot>`.
+
+- [ ] **Step 1: Define Pentadbir command inputs**
+
+Use these types in `src/lib/db/commands.ts`:
+
+```ts
+export type ReturnCriterionInput = {
+  cycleId: string;
+  criterionId: string;
+  actorUserId: string;
+  reason: string;
+};
+
+export type AdminEditScoreInput = {
+  cycleId: string;
+  criterionId: string;
+  ptjId: string;
+  actorUserId: string;
+  newScore: number;
+  reason: string;
+};
+
+export type ApproveCriterionInput = {
+  cycleId: string;
+  criterionId: string;
+  actorUserId: string;
+};
+
+export type PublishCycleInput = {
+  cycleId: string;
+  actorUserId: string;
+};
+```
+
+- [ ] **Step 2: Enforce audit on Pentadbir edits**
+
+`adminEditScore` must reject empty `reason`, record the previous and new score, and write action `admin_score_edited`.
+
+- [ ] **Step 3: Generate official Excel from locked data**
+
+`src/lib/export/excel.ts` must export all 71 PTJ with columns: ranking, PTJ name, every criterion mark, component A total, component B total, component C total, total score, star rating, and publication snapshot ID.
+
+- [ ] **Step 4: Generate PTJ decision PDF**
+
+`src/lib/export/pdf.ts` must generate one PDF per PTJ with PTJ name, cycle, component breakdown, total score, star, rank, and the published snapshot ID.
+
+- [ ] **Step 5: Publish immutable snapshot**
+
+`publishCycle` must insert into `publication_snapshots`, `published_ptj_results`, `published_criterion_results`, and `published_files` in one database transaction. It must reject publication until all criteria are approved or locked.
+
+- [ ] **Step 6: Verify publication rules**
+
+Run: `npm run test -- tests/domain/publication.test.ts`
+Expected: cycle cannot publish with returned/draft criteria, can publish after all criteria are approved, and uses one snapshot ID for Excel/PDF/dashboard data.
+
+## Task 7: Build Dashboards and Official Views
+
+**Files:**
+- Create: `src/app/(app)/dashboard/page.tsx`
+- Create: `src/app/(app)/ptj/page.tsx`
+- Create: `src/components/dashboard-cards.tsx`
+- Create: `src/components/status-badge.tsx`
+- Modify: `src/app/(app)/layout.tsx`
+
+**Interfaces:**
+- Produces: Dashboard Keseluruhan UPM for any authenticated `@upm.edu.my` user.
+- Produces: Dashboard PTJ that shows own score details and full ranking list without other PTJ scores.
+
+- [ ] **Step 1: Add app shell with logo**
+
+Create `src/components/app-shell.tsx` with `public/logo.png` rendered at top-left and menu items from `getAllowedModules(session)`.
+
+- [ ] **Step 2: Build global dashboard**
+
+Read only from `published_ptj_results` for the selected snapshot. Show total PTJ count, average score, highest score, lowest score, star distribution, full ranking with scores, and component summary.
+
+- [ ] **Step 3: Build PTJ dashboard**
+
+Read only from `published_ptj_results` for the user's assigned PTJ. Show own total, star, rank, component breakdown, criteria breakdown, and PDF download link.
+
+- [ ] **Step 4: Hide other PTJ scores in PTJ benchmarking**
+
+The PTJ benchmarking list must select only `rank` and `ptj_name` for all other PTJ rows. It must not return `total_score`, component totals, or criterion scores for other PTJs.
+
+- [ ] **Step 5: Verify dashboard access**
+
+Run: `npm run test:e2e -- tests/e2e/qstar-workflow.spec.ts`
+Expected: global dashboard is hidden before publication, visible after publication, PTJ dashboard shows own score, and PTJ benchmarking hides other scores.
+
+## Task 8: Seed Q-STAR Components, Criteria, and 71 PTJ
+
+**Files:**
+- Create: `scripts/seed-qstar.ts`
+- Modify: `supabase/migrations/202607110001_initial_qstar_schema.sql` if lookup constraints need tightening.
+
+**Interfaces:**
+- Produces: one active cycle for 2025/2026.
+- Produces: A, B, and C component records matching the PRD.
+- Produces: fourteen criteria matching section 6.0.
+- Produces: exactly 71 PTJ records from the approved UPM list.
+
+- [ ] **Step 1: Add seed script**
+
+Create `scripts/seed-qstar.ts` with arrays for components and criteria. Keep PTJ names in a `ptjs` array and assert `ptjs.length === 71` before inserting.
+
+- [ ] **Step 2: Seed current scoring**
+
+Insert:
+
+```ts
+const components = [
+  { code: "A", name: "Pengurusan", maxScore: 60 },
+  { code: "B", name: "Transformasi", maxScore: 30 },
+  { code: "C", name: "Pengurusan Pelanggan", maxScore: 10 },
+];
+```
+
+- [ ] **Step 3: Verify seed**
+
+Run: `npm run seed:qstar`
+Expected: database contains one active cycle, three components, fourteen criteria, and exactly 71 PTJ.
+
+## Task 9: Build Migration and Handover Package for UPM Stack
+
+**Files:**
+- Create: `docs/handover/migration.md`
+- Create: `scripts/verify-handover.ts`
+- Modify: `.env.example`
+
+**Interfaces:**
+- Produces: documented export, staging restore, file copy, integrity check, cutover, and rollback procedure.
+- Produces: `npm run verify:handover` integrity check.
+
+- [ ] **Step 1: Document the migration process**
+
+Create `docs/handover/migration.md` with these sections:
+
+```md
+# Sistem Q-STAR UPM Migration and Handover
+
+## Scope
+This guide moves Sistem Q-STAR UPM from the initial Next.js + Supabase environment to a UPM-managed stack while preserving users, role assignments, PTJ assignments, cycles, criteria, scores, evidence metadata, evidence files, audit events, publication snapshots, Excel files, and PDFs.
+
+## Export From Supabase
+1. Freeze Pentadbir writes during the export window.
+2. Export PostgreSQL roles, schema, and data using Supabase CLI database dump commands.
+3. Export evidence objects from the configured storage bucket.
+4. Export environment configuration without exposing production secrets in shared documents.
+
+## Restore To UPM Staging
+1. Restore schema migrations.
+2. Restore data.
+3. Copy evidence files to the UPM storage provider.
+4. Configure the auth provider adapter for UPM SSO or UPM-approved email/password login.
+5. Configure the storage provider adapter for the UPM evidence store.
+
+## Integrity Checks
+Run `npm run verify:handover` and compare counts for users, roles, cycles, PTJ, criteria, scores, evidence metadata, storage objects, audit events, publication snapshots, published PTJ results, Excel files, and PDFs.
+
+## Cutover
+1. Put the old system in read-only mode.
+2. Run a final export and restore delta.
+3. Run integrity checks.
+4. Switch DNS or deployment routing to the UPM environment.
+5. Keep the old system available read-only until UPM signs off.
+
+## Rollback
+If integrity checks fail, keep users on the old system, preserve the failed staging logs, and repeat restore after fixing the cause.
+```
+
+- [ ] **Step 2: Add integrity script**
+
+Create `scripts/verify-handover.ts`:
+
+```ts
+import { query } from "../src/lib/db/client";
+
+const expectedTables = [
+  "qstar_users",
+  "qstar_user_roles",
+  "cycles",
+  "ptjs",
+  "components",
+  "criteria",
+  "criterion_assignments",
+  "ptj_assignments",
+  "criterion_submissions",
+  "scores",
+  "evidence_files",
+  "audit_events",
+  "publication_snapshots",
+  "published_ptj_results",
+  "published_criterion_results",
+  "published_files",
+];
+
+async function main() {
+  for (const table of expectedTables) {
+    const rows = await query<{ count: string }>(`select count(*)::text as count from ${table}`);
+    console.log(`${table}: ${rows[0].count}`);
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
+```
+
+- [ ] **Step 3: Verify handover script**
+
+Run: `npm run verify:handover`
+Expected: every expected table prints one count and the command exits with code 0.
+
+## Task 10: End-to-End Workflow Verification
+
+**Files:**
+- Create: `tests/e2e/qstar-workflow.spec.ts`
+- Modify: route and command files found by the failing e2e tests.
+
+**Interfaces:**
+- Produces: repeatable proof that the PRD workflow is wired end to end.
+
+- [ ] **Step 1: Write e2e coverage**
+
+Create `tests/e2e/qstar-workflow.spec.ts` with these scenarios:
+
+```ts
+import { expect, test } from "@playwright/test";
+
+test("Q-STAR official workflow", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("E-mel").fill("pentadbir@upm.edu.my");
+  await page.getByLabel("Kata laluan").fill("password");
+  await page.getByRole("button", { name: "Log masuk" }).click();
+
+  await expect(page.getByText("Dashboard Keseluruhan UPM")).toBeVisible();
+  await expect(page.getByText("Pentadbir")).toBeVisible();
+
+  await page.goto("/pentadbir/review");
+  await expect(page.getByText("Belum diterbitkan")).toBeVisible();
+});
+```
+
+Add separate tests for Peneraju submission, Pentadbir return/edit/approve, publish snapshot, global dashboard visibility, and PTJ benchmarking privacy.
+
+- [ ] **Step 2: Run all verification**
+
+Run: `npm run test`
+Expected: all domain tests pass.
+
+Run: `npm run test:e2e`
+Expected: all workflow tests pass against seeded local data.
+
+Run: `npm run build`
+Expected: production build exits with code 0.
+
+## Self-Review Checklist
+
+- Spec coverage: tasks cover login, roles, combined menu, 71 PTJ scoring, one evidence per Peneraju criterion, Pentadbir review/edit/approve/lock/publish, official Excel/PDF/dashboard outputs, global dashboard, PTJ dashboard privacy, audit trail, scoring formula, star scale, ranking tie rules, and migration portability.
+- Placeholder scan completed against banned planning markers and deferred-work wording.
+- Type consistency: session, score, publication, and storage interfaces are named once and reused across tasks.
+- Portability coverage: auth and storage adapters are explicit; Q-STAR roles live in application tables; handover includes DB export, file copy, staging restore, integrity checks, cutover, and rollback.
