@@ -11,13 +11,15 @@
 // that changes workflow state or data is paired with an audit_events
 // row via src/lib/domain/audit.ts, per PRD section 9.
 
-import { query } from "./client";
+import { query, withTransaction, type Tx } from "./client";
 import { recordAuditEvent } from "../domain/audit";
 import { ALLOWED_EVIDENCE_EXTENSIONS, canSubmitCriterion } from "../storage/evidence-storage";
 import { createSupabaseEvidenceStorage } from "../storage/supabase-evidence-storage";
 import type { StoredEvidence } from "../storage/evidence-storage";
 import { isUpmEmail } from "../auth/qstar-session";
 import { createSupabaseAuthProvider } from "../auth/supabase-auth-provider";
+import { canPublishCycle, type CriterionPublicationStatus } from "../domain/publication";
+import { computeCycleSnapshot } from "../domain/snapshot";
 
 export type SaveCriterionDraftInput = {
   cycleId: string;
@@ -418,5 +420,319 @@ export async function deactivateQstarUser(input: DeactivateQstarUserInput): Prom
     actorUserId: input.actorUserId,
     action: "qstar_user_deactivated",
     afterValue: { userId: input.userId },
+  });
+}
+
+// --------------------------------------------------------------------
+// Task 7: Pentadbir review/approve/lock/publish commands (data layer).
+//
+// State machine reminder (PRD section 7, "Lulus -> Kunci -> Terbit"):
+// draft -> submitted (Peneraju, Task 5) -> returned | approved
+// (Pentadbir review) -> locked (as part of publishCycle) -> published
+// (immutable published_* rows exist). returnCriterion/approveCriterion
+// only ever transition FROM 'submitted' -- a criterion that is still
+// draft/returned belongs to the Peneraju, and one already
+// approved/locked has moved past the point where a fresh
+// return-or-approve decision makes sense. Every transition here reads
+// current status first and throws (never silently no-ops) when the
+// transition isn't legal, matching submitCriterion's convention above.
+// --------------------------------------------------------------------
+
+export type ReturnCriterionInput = {
+  cycleId: string;
+  criterionId: string;
+  actorUserId: string;
+  reason: string;
+};
+
+export type AdminEditScoreInput = {
+  cycleId: string;
+  criterionId: string;
+  ptjId: string;
+  actorUserId: string;
+  newScore: number;
+  reason: string;
+};
+
+export type ApproveCriterionInput = {
+  cycleId: string;
+  criterionId: string;
+  actorUserId: string;
+};
+
+export type PublishCycleInput = { cycleId: string; actorUserId: string };
+
+function assertNonEmptyReason(reason: string, context: string): void {
+  if (reason.trim().length === 0) {
+    throw new Error(`Sebab diperlukan untuk ${context}.`);
+  }
+}
+
+// Pentadbir returns a submitted criterion to its Peneraju for
+// correction. Only legal from 'submitted' -- a criterion that hasn't
+// been submitted yet has nothing to return, and one already
+// approved/locked has moved past review.
+export async function returnCriterion(input: ReturnCriterionInput): Promise<void> {
+  assertNonEmptyReason(input.reason, "memulangkan kriteria");
+
+  const submissionRows = await query<{ status: string }>(
+    `select status from criterion_submissions where cycle_id = $1 and criterion_id = $2`,
+    [input.cycleId, input.criterionId],
+  );
+  const currentStatus = submissionRows[0]?.status;
+  if (currentStatus !== "submitted") {
+    throw new Error("Hanya kriteria berstatus 'submitted' boleh dipulangkan.");
+  }
+
+  await query(
+    `update criterion_submissions
+     set status = 'returned', returned_by = $1, returned_at = now(), returned_reason = $2
+     where cycle_id = $3 and criterion_id = $4`,
+    [input.actorUserId, input.reason, input.cycleId, input.criterionId],
+  );
+
+  await recordAuditEvent({
+    cycleId: input.cycleId,
+    criterionId: input.criterionId,
+    actorUserId: input.actorUserId,
+    action: "criterion_returned",
+    reason: input.reason,
+    beforeValue: { status: "submitted" },
+    afterValue: { status: "returned" },
+  });
+}
+
+// Pentadbir approves a submitted criterion. Only legal from
+// 'submitted'.
+export async function approveCriterion(input: ApproveCriterionInput): Promise<void> {
+  const submissionRows = await query<{ status: string }>(
+    `select status from criterion_submissions where cycle_id = $1 and criterion_id = $2`,
+    [input.cycleId, input.criterionId],
+  );
+  const currentStatus = submissionRows[0]?.status;
+  if (currentStatus !== "submitted") {
+    throw new Error("Hanya kriteria berstatus 'submitted' boleh diluluskan.");
+  }
+
+  await query(
+    `update criterion_submissions
+     set status = 'approved', approved_by = $1, approved_at = now()
+     where cycle_id = $2 and criterion_id = $3`,
+    [input.actorUserId, input.cycleId, input.criterionId],
+  );
+
+  await recordAuditEvent({
+    cycleId: input.cycleId,
+    criterionId: input.criterionId,
+    actorUserId: input.actorUserId,
+    action: "criterion_approved",
+    beforeValue: { status: "submitted" },
+    afterValue: { status: "approved" },
+  });
+}
+
+// Pentadbir corrects a single PTJ's score during review. Permitted only
+// before publication and only while the criterion is 'submitted' or
+// 'approved' -- a 'draft'/'returned' criterion still belongs to the
+// Peneraju, and a 'locked' one is finalized (publishCycle locks every
+// approved criterion, so once locked no further edits are allowed
+// outside of a fresh cycle/republish).
+export async function adminEditScore(input: AdminEditScoreInput): Promise<void> {
+  assertNonEmptyReason(input.reason, "menyunting markah");
+
+  const criterionRows = await query<{ max_score: string }>(
+    `select max_score from criteria where cycle_id = $1 and id = $2`,
+    [input.cycleId, input.criterionId],
+  );
+  const criterion = criterionRows[0];
+  if (!criterion) {
+    throw new Error("Kriteria tidak wujud dalam kitaran ini.");
+  }
+  const maxScore = Number(criterion.max_score);
+
+  const submissionRows = await query<{ status: string }>(
+    `select status from criterion_submissions where cycle_id = $1 and criterion_id = $2`,
+    [input.cycleId, input.criterionId],
+  );
+  const currentStatus = submissionRows[0]?.status;
+  if (currentStatus !== "submitted" && currentStatus !== "approved") {
+    throw new Error(
+      "Markah hanya boleh disunting oleh Pentadbir semasa kriteria berstatus 'submitted' atau 'approved'.",
+    );
+  }
+
+  if (input.newScore < 0 || input.newScore > maxScore) {
+    throw new Error(`Markah mesti di antara 0 dan ${maxScore}.`);
+  }
+
+  const previousScoreRows = await query<{ raw_score: string }>(
+    `select raw_score from scores where cycle_id = $1 and criterion_id = $2 and ptj_id = $3`,
+    [input.cycleId, input.criterionId, input.ptjId],
+  );
+  const previousScore = previousScoreRows[0] ? Number(previousScoreRows[0].raw_score) : null;
+
+  await query(
+    `insert into scores (cycle_id, criterion_id, ptj_id, raw_score, updated_by)
+     values ($1, $2, $3, $4, $5)
+     on conflict (cycle_id, criterion_id, ptj_id)
+     do update set raw_score = excluded.raw_score, updated_by = excluded.updated_by, updated_at = now()`,
+    [input.cycleId, input.criterionId, input.ptjId, input.newScore, input.actorUserId],
+  );
+
+  await recordAuditEvent({
+    cycleId: input.cycleId,
+    criterionId: input.criterionId,
+    actorUserId: input.actorUserId,
+    action: "admin_score_edited",
+    reason: input.reason,
+    beforeValue: { ptjId: input.ptjId, rawScore: previousScore },
+    afterValue: { ptjId: input.ptjId, rawScore: input.newScore },
+  });
+}
+
+// Internal helper: moves one criterion from 'approved' to 'locked'
+// within a caller-supplied transaction. Idempotent -- a criterion
+// already 'locked' is left as-is (the where clause only matches
+// 'approved' rows). Not exported for UI use; only publishCycle calls
+// this as its Kunci ("lock") step (PRD 7: Lulus -> Kunci -> Terbit).
+async function lockCriterion(
+  tx: Tx,
+  cycleId: string,
+  criterionId: string,
+  actorUserId: string,
+): Promise<void> {
+  await tx.query(
+    `update criterion_submissions set status = 'locked', locked_by = $1, locked_at = now()
+     where cycle_id = $2 and criterion_id = $3 and status = 'approved'`,
+    [actorUserId, cycleId, criterionId],
+  );
+
+  await recordAuditEvent(
+    {
+      cycleId,
+      criterionId,
+      actorUserId,
+      action: "criterion_locked",
+      afterValue: { status: "locked" },
+    },
+    tx,
+  );
+}
+
+// Publishes a cycle: gates on canPublishCycle (Task 4's rule -- every
+// criterion must be approved or locked, never re-derived here), locks
+// every still-approved criterion (Kunci), computes the immutable
+// per-PTJ/per-criterion snapshot (computeCycleSnapshot, pure), and
+// writes publication_snapshots + published_ptj_results +
+// published_criterion_results + the publish audit event. Everything
+// (reads, gate check, and writes) runs inside one withTransaction so
+// the snapshot is computed from a consistent view and a gate rejection
+// rolls back with nothing written. published_files is intentionally
+// NOT written here -- Task 8's file-generation step writes it against
+// this same snapshotId once the Excel/PDF outputs exist.
+export async function publishCycle(
+  input: PublishCycleInput,
+): Promise<{ snapshotId: string; snapshotNumber: number }> {
+  return withTransaction(async (tx) => {
+    // 1. Gate: build CyclePublicationState from criterion_submissions.
+    const subs = await tx.query<{ criterion_id: string; status: string }>(
+      `select criterion_id, status from criterion_submissions where cycle_id = $1`,
+      [input.cycleId],
+    );
+    const decision = canPublishCycle({
+      cycleId: input.cycleId,
+      criteria: subs.map((s) => ({
+        criterionId: s.criterion_id,
+        status: s.status as CriterionPublicationStatus,
+      })),
+    });
+    if (!decision.canPublish) {
+      throw new Error(decision.reason); // rolls back (nothing written yet)
+    }
+
+    // 2. Read the data the snapshot is computed from (consistent view).
+    const ptjs = await tx.query<{ id: string; name: string }>(
+      `select id, name from ptjs where is_active order by display_order, name`,
+    );
+    const criteria = await tx.query<{ id: string; component_code: string; max_score: string }>(
+      `select id, component_code, max_score from criteria where cycle_id = $1`,
+      [input.cycleId],
+    );
+    const scores = await tx.query<{ ptj_id: string; criterion_id: string; raw_score: string }>(
+      `select ptj_id, criterion_id, raw_score from scores where cycle_id = $1`,
+      [input.cycleId],
+    );
+
+    // 3. Pure computation.
+    const snapshot = computeCycleSnapshot({
+      ptjs: ptjs.map((p) => ({ id: p.id, name: p.name })),
+      criteria: criteria.map((c) => ({
+        criterionId: c.id,
+        componentCode: c.component_code as "A" | "B" | "C",
+        maxScore: Number(c.max_score),
+      })),
+      scores: scores.map((s) => ({
+        ptjId: s.ptj_id,
+        criterionId: s.criterion_id,
+        rawScore: Number(s.raw_score),
+      })),
+    });
+
+    // 4. Next snapshot_number for this cycle (re-publish -> new snapshot).
+    const numRows = await tx.query<{ next: string }>(
+      `select coalesce(max(snapshot_number), 0) + 1 as next from publication_snapshots where cycle_id = $1`,
+      [input.cycleId],
+    );
+    const snapshotNumber = Number(numRows[0]!.next);
+
+    const snapRows = await tx.query<{ id: string }>(
+      `insert into publication_snapshots (cycle_id, snapshot_number, published_by)
+       values ($1, $2, $3) returning id`,
+      [input.cycleId, snapshotNumber, input.actorUserId],
+    );
+    const snapshotId = snapRows[0]!.id;
+
+    // 5. Lock every still-approved criterion (Kunci step). Only
+    // criteria currently 'approved' are locked here -- one already
+    // 'locked' from an earlier publish is left untouched by
+    // lockCriterion's own guard, but skipping it here as well avoids
+    // writing a spurious extra "criterion_locked" audit event for a
+    // criterion that was locked in a previous snapshot's publish.
+    for (const s of subs) {
+      if (s.status === "approved") {
+        await lockCriterion(tx, input.cycleId, s.criterion_id, input.actorUserId);
+      }
+    }
+
+    // 6. Immutable per-PTJ + per-criterion results.
+    for (const r of snapshot.results) {
+      await tx.query(
+        `insert into published_ptj_results
+           (snapshot_id, ptj_id, component_a_score, component_b_score, component_c_score, total_score, star_rating, rank)
+         values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [snapshotId, r.ptjId, r.componentA, r.componentB, r.componentC, r.total, r.star, r.rank],
+      );
+      for (const c of r.criteria) {
+        await tx.query(
+          `insert into published_criterion_results
+             (snapshot_id, ptj_id, criterion_id, raw_score, max_score, counted_in_total)
+           values ($1,$2,$3,$4,$5,$6)`,
+          [snapshotId, r.ptjId, c.criterionId, c.rawScore, c.maxScore, c.countedInTotal],
+        );
+      }
+    }
+
+    // 7. Audit on the same transaction.
+    await recordAuditEvent(
+      {
+        cycleId: input.cycleId,
+        actorUserId: input.actorUserId,
+        action: "cycle_published",
+        afterValue: { snapshotId, snapshotNumber, ptjCount: snapshot.results.length },
+      },
+      tx,
+    );
+
+    return { snapshotId, snapshotNumber };
   });
 }

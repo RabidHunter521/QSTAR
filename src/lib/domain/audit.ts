@@ -32,8 +32,19 @@ export type RecordAuditEventInput = {
   status?: string;
 };
 
-export async function recordAuditEvent(input: RecordAuditEventInput): Promise<void> {
-  await query(
+// The pool-based query() and a transaction's tx (src/lib/db/client.ts's
+// withTransaction, Task 7) both satisfy this shape, so publishCycle can
+// pass its tx through to have the audit row commit/rollback atomically
+// with the rest of the publish writes. Every existing caller passes no
+// executor and keeps today's pool-based behavior unchanged.
+export type AuditExecutor = { query<T>(sql: string, params?: unknown[]): Promise<T[]> };
+
+export async function recordAuditEvent(
+  input: RecordAuditEventInput,
+  executor?: AuditExecutor,
+): Promise<void> {
+  const run = executor ? executor.query.bind(executor) : query;
+  await run(
     `insert into audit_events (cycle_id, criterion_id, actor_user_id, action, before_value, after_value, reason, status)
      values ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [
