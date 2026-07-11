@@ -599,12 +599,14 @@ Expected: Peneraju can save draft, upload one evidence file, submit after 71 val
 > Without this task, nobody — not even an initial Pentadbir — could ever log
 > in, since Q-STAR roles live in the app's own tables (`qstar_users`,
 > `qstar_user_roles`), not Supabase Auth metadata. This task fills that gap.
-> All subsequent tasks are renumbered by one (old Task 6 → Task 7, ...,
-> old Task 10 → Task 11).
+> All subsequent tasks were renumbered by one when this task was inserted
+> (old Task 6 → 7, … old Task 10 → 11). A later split of the review/publish
+> task (see Task 7's own header note) renumbered the tail again; the current
+> headers below are authoritative.
 
 **Files:**
 - Create: `src/app/(app)/pentadbir/page.tsx` — Pentadbir overview, links to setup and review.
-- Create: `src/app/(app)/pentadbir/criteria/page.tsx` — user/role/assignment setup (matches this file's original File Structure description: "criteria, cycle, and assignment setup" — cycle/criteria authoring itself stays out of scope, seeded by Task 9's seed script; this page owns the "assignment setup" half).
+- Create: `src/app/(app)/pentadbir/criteria/page.tsx` — user/role/assignment setup (matches this file's original File Structure description: "criteria, cycle, and assignment setup" — cycle/criteria authoring itself stays out of scope, seeded by Task 10's seed script; this page owns the "assignment setup" half).
 - Modify: `src/lib/auth/auth-provider.ts` — add a user-creation method to the `AuthProvider` interface.
 - Modify: `src/lib/auth/supabase-auth-provider.ts` — implement it via the Supabase Admin API.
 - Modify: `src/lib/db/commands.ts` — add user/role/assignment command functions.
@@ -707,7 +709,7 @@ export type DeactivateQstarUserInput = {
   all-or-nothing by design for this pass.
 
 These functions must be plain, framework-agnostic exports (no Next.js request-scoped
-assumptions) — Task 9's seed script calls `createQstarUser`/`assignRole` directly from
+assumptions) — Task 10's seed script calls `createQstarUser`/`assignRole` directly from
 a standalone `tsx` script, the same way it already imports `query()` from
 `src/lib/db/client.ts`, so nothing here may depend on cookies, headers, or a request
 context.
@@ -727,7 +729,7 @@ Create `src/app/(app)/pentadbir/page.tsx` (Server Component): check
 `session.roles.includes("pentadbir")` (`redirect("/dashboard")` if not, same per-role
 pattern Task 5 established), show the active cycle's name and basic counts (criteria,
 PTJs, users), and link to `/pentadbir/criteria` and `/pentadbir/review` (the review/
-lock/publish page Task 7 builds).
+lock/publish page Task 8 builds).
 
 Create `src/app/(app)/pentadbir/criteria/page.tsx` (Server Component): same role
 check. Three sections, each backed by a Server Action calling the Step 2 commands:
@@ -749,83 +751,87 @@ Run: `npx tsc --noEmit` and `npx next lint` (confirm no errors)
 
 Document in your report, same disclosure pattern as Tasks 3 and 5, that user
 creation, role/criterion/PTJ assignment, and deactivation are implemented but
-unverified against a live database — deferred to Task 11 (End-to-End Workflow
-Verification), which now also depends on Task 9 seeding a bootstrap Pentadbir account
+unverified against a live database — deferred to Task 12 (End-to-End Workflow
+Verification), which now also depends on Task 10 seeding a bootstrap Pentadbir account
 using these same commands.
 
-## Task 7: Build Pentadbir Review, Lock, Generate, and Publish
+## Task 7: Build Pentadbir Review, Approve, Lock, and Publish Snapshot (data layer)
+
+> **Split after planning (human-approved):** the original single "Task 7:
+> Review, Lock, Generate, and Publish" bundled the review/approve/lock/publish
+> commands, the per-PTJ snapshot computation, the atomic multi-table publish,
+> Excel generation, PDF generation, and the Pentadbir review UI into one unit —
+> roughly 3x any other task, on the system's most correctness-critical surface.
+> It is split into: **Task 7** (this task) — the data/workflow layer: review
+> commands, the pure snapshot-computation function + unit tests, a transaction
+> helper, and `publishCycle` writing the immutable data tables; and **Task 8** —
+> the official file outputs (Excel, PDF, a `PublishedFileStorage` adapter) and
+> the Pentadbir review page UI. Old Tasks 8–11 are renumbered to 9–12.
 
 **Files:**
-- Create: `src/app/(app)/pentadbir/review/page.tsx`
-- Modify: `src/lib/domain/audit.ts` (already created by Task 5 — this task adds no new file, only new usages)
-- Modify: `src/lib/domain/publication.ts` (already created by Task 4 — `publishCycle` below must call the existing `canPublishCycle`, not re-derive the rule)
-- Create: `src/lib/export/excel.ts`
-- Create: `src/lib/export/pdf.ts`
-- Modify: `src/lib/db/commands.ts`
+- Modify: `src/lib/db/client.ts` — add a `withTransaction` helper (the current file exposes only a pool-based `query()`; `publishCycle` needs true atomicity).
+- Modify: `src/lib/domain/audit.ts` — allow `recordAuditEvent` to run inside a caller-supplied transaction (optional executor param, defaulting to today's pool behavior).
+- Create: `src/lib/domain/snapshot.ts` — pure `computeCycleSnapshot(...)` (component A/B/C totals, Component B "top 3 of 5" with per-criterion `countedInTotal` flags, rank, star), reusing `rankPtjResults`/`getStarBand` from `scoring.ts`.
+- Create: `tests/domain/snapshot.test.ts`.
+- Modify: `src/lib/domain/publication.ts` — no rule change; `publishCycle` must call the existing `canPublishCycle`, not re-derive it.
+- Modify: `src/lib/db/commands.ts` — add `returnCriterion`, `adminEditScore`, `approveCriterion`, `lockCriterion` (helper), and `publishCycle`.
+- Modify: `src/lib/db/queries.ts` — add reads `publishCycle`/review need (criterion submissions for a cycle, all scores for a cycle, criteria metadata).
 
 **Interfaces:**
 - Produces: `returnCriterion(input: ReturnCriterionInput): Promise<void>`.
 - Produces: `adminEditScore(input: AdminEditScoreInput): Promise<void>`.
 - Produces: `approveCriterion(input: ApproveCriterionInput): Promise<void>`.
-- Produces: `publishCycle(input: PublishCycleInput): Promise<PublicationSnapshot>`.
+- Produces: `publishCycle(input: PublishCycleInput): Promise<{ snapshotId: string; snapshotNumber: number }>` — writes `publication_snapshots`, `published_ptj_results`, `published_criterion_results` atomically. (`published_files` is written by Task 8 when it generates the actual files.)
+- Produces: `computeCycleSnapshot(input): CycleSnapshot` — pure, unit-tested.
 
-- [ ] **Step 1: Define Pentadbir command inputs**
+Full step-by-step detail (command inputs, exact SQL grounded in the schema, the `withTransaction`/`recordAuditEvent` executor signatures, the snapshot-computation contract including the tie-break rule for Component B's counted criteria, and the state-transition guards) is written into `.superpowers/sdd/task-7-brief.md` before dispatch. Key constraints this task must honor:
 
-Use these types in `src/lib/db/commands.ts`:
+- **State transitions:** `returnCriterion` only from `submitted` → `returned` (with a mandatory reason, audit `criterion_returned`). `approveCriterion` only from `submitted` → `approved` (audit `criterion_approved`). `adminEditScore` edits a single PTJ's `scores` row with a mandatory reason, records previous+new score, audit `admin_score_edited`; permitted only before publication and only on `submitted`/`approved` criteria (a returned/draft criterion belongs to the Peneraju). `lockCriterion` moves `approved` → `locked`; `publishCycle` locks every approved criterion as part of publishing (PRD 7: Lulus → Kunci → Terbit).
+- **Publish gate:** build `CyclePublicationState` from the cycle's `criterion_submissions` rows and call `canPublishCycle` (Task 4); reject with its own `reason` when `canPublish` is false — do not re-derive the approved/locked check.
+- **Atomicity:** all publish writes (lock updates, snapshot row, all 71 `published_ptj_results`, all `published_criterion_results`, and the publish audit event) run inside one `withTransaction`; a failure rolls back everything.
+- **Snapshot correctness:** `snapshot_number` increments per cycle (re-publish creates a new snapshot, earlier ones remain — PRD 7). `published_criterion_results.counted_in_total` is `false` for exactly the two lowest Component B criteria per PTJ and `true` for all A/C and the top-3 B criteria; the computed component totals must equal what `calculateComponentScores` would produce for the same scores.
 
-```ts
-export type ReturnCriterionInput = {
-  cycleId: string;
-  criterionId: string;
-  actorUserId: string;
-  reason: string;
-};
+- [ ] **Step 1: Add the transaction helper and snapshot computation** (client.ts, snapshot.ts) — see brief.
+- [ ] **Step 2: Write `tests/domain/snapshot.test.ts`** covering component math, the B "top 3 of 5" counted-flag selection (including a tie), ranking tie-break, and star bands — this is the task's real automated coverage.
+- [ ] **Step 3: Implement the review/approve/lock commands** with their state-transition guards and audit events — see brief.
+- [ ] **Step 4: Implement `publishCycle`** using `canPublishCycle`, `computeCycleSnapshot`, and `withTransaction` — see brief.
+- [ ] **Step 5: Verify.** `publishCycle` and the review commands touch the database and can't be exercised without a live Postgres instance (no such instance in this environment — Tasks 3/5/6 precedent); defer their behavioral verification to Task 12. `computeCycleSnapshot` IS unit-tested here.
 
-export type AdminEditScoreInput = {
-  cycleId: string;
-  criterionId: string;
-  ptjId: string;
-  actorUserId: string;
-  newScore: number;
-  reason: string;
-};
+Run: `npm run test` (all domain tests incl. the new `snapshot.test.ts` pass, no regressions)
+Run: `npx tsc --noEmit` and `npx next lint` (no errors)
 
-export type ApproveCriterionInput = {
-  cycleId: string;
-  criterionId: string;
-  actorUserId: string;
-};
+## Task 8: Build Official Output Generation and Pentadbir Review UI
 
-export type PublishCycleInput = {
-  cycleId: string;
-  actorUserId: string;
-};
-```
+> **Split from the original Task 7 (see Task 7's header note).** This task turns
+> the immutable snapshot Task 7 produces into the official Excel and PDF files
+> and gives Pentadbir the UI to review, return, edit, approve, publish, and
+> download.
 
-- [ ] **Step 2: Enforce audit on Pentadbir edits**
+**Files:**
+- Create: `src/lib/storage/published-file-storage.ts` — `PublishedFileStorage` interface (portability boundary, mirroring Task 5's `EvidenceStorage`).
+- Create: `src/lib/storage/supabase-published-file-storage.ts` — Supabase implementation.
+- Create: `supabase/migrations/202607110004_published_files_bucket.sql` — a private `published` storage bucket (mirrors Task 5's `evidence` bucket migration).
+- Create: `src/lib/export/excel.ts` — official cycle Excel from a published snapshot.
+- Create: `src/lib/export/pdf.ts` — one decision PDF per PTJ from a published snapshot.
+- Modify: `src/lib/db/commands.ts` — add `generateCycleOutputs(input)` writing `published_files` rows for the generated Excel + per-PTJ PDFs.
+- Create: `src/app/(app)/pentadbir/review/page.tsx` + its Server Actions — the review/return/edit/approve/publish/download UI.
 
-`adminEditScore` must reject empty `reason`, record the previous and new score, and write action `admin_score_edited`.
+**Interfaces:**
+- Produces: `generateExcel(snapshot): Promise<Uint8Array>` and `generatePtjPdf(ptjResult): Promise<Uint8Array>`.
+- Produces: `PublishedFileStorage.putPublishedFile(...)` / `getSignedReadUrl(...)`.
+- Produces: `generateCycleOutputs(input: { snapshotId: string; actorUserId: string }): Promise<void>` — reads the published snapshot, generates Excel + per-PTJ PDFs, uploads them via `PublishedFileStorage`, records `published_files` rows using the SAME `snapshotId` (acceptance criterion 8: one snapshot ID drives Excel/PDF/dashboard).
 
-- [ ] **Step 3: Generate official Excel from locked data**
+- [ ] **Step 1: Provision the `published` storage bucket** (migration, mirrors Task 5 Step 0).
+- [ ] **Step 2: `PublishedFileStorage` interface + Supabase adapter** (mirrors Task 5's evidence storage).
+- [ ] **Step 3: Excel generation** with `exceljs`: all 71 PTJ, columns ranking, PTJ name, every criterion mark, component A/B/C totals, total score, star rating, and publication snapshot ID.
+- [ ] **Step 4: PDF generation** with `pdf-lib`: one PDF per PTJ — PTJ name, cycle, component breakdown, criteria breakdown, total, star, rank, snapshot ID.
+- [ ] **Step 5: `generateCycleOutputs`** ties them together and records `published_files`.
+- [ ] **Step 6: Pentadbir review page** (`session.roles.includes("pentadbir")` gate, same server-side pattern as Task 6) listing every criterion's status/scores/evidence with return/admin-edit/approve controls, a publish button (calls Task 7's `publishCycle`, then `generateCycleOutputs`), and download links for the generated Excel/PDF.
+- [ ] **Step 7: Verify.** Excel/PDF generation from an in-memory snapshot object CAN be unit-tested (assert the file parses and contains expected rows/values); do that. DB-touching pieces (`generateCycleOutputs`, the page) defer to Task 12.
 
-`src/lib/export/excel.ts` must export all 71 PTJ with columns: ranking, PTJ name, every criterion mark, component A total, component B total, component C total, total score, star rating, and publication snapshot ID.
+Run: `npm run test` (incl. new export tests) · `npx tsc --noEmit` · `npx next lint`
 
-- [ ] **Step 4: Generate PTJ decision PDF**
-
-`src/lib/export/pdf.ts` must generate one PDF per PTJ with PTJ name, cycle, component breakdown, total score, star, rank, and the published snapshot ID.
-
-- [ ] **Step 5: Publish immutable snapshot**
-
-`publishCycle` must insert into `publication_snapshots`, `published_ptj_results`, `published_criterion_results`, and `published_files` in one database transaction. It must call the existing `canPublishCycle` from `src/lib/domain/publication.ts` (Task 4) to decide whether the cycle may publish — build its `CyclePublicationState` from the cycle's `criterion_submissions` rows — rather than re-deriving the approved/locked check inline; reject with `canPublishCycle`'s own `reason` when it returns `canPublish: false`.
-
-- [ ] **Step 6: Verify**
-
-`tests/domain/publication.test.ts` (Task 4) already covers `canPublishCycle` itself and needs no changes. This task's own functions (`returnCriterion`, `adminEditScore`, `approveCriterion`, `publishCycle`, Excel/PDF generation) all touch the database or the filesystem and cannot be unit-tested without a live Postgres instance in this environment — consistent with Tasks 3/5/6's precedent, defer their behavioral verification to Task 11.
-
-Run: `npm run test` (confirm no regressions in existing tests, including `publication.test.ts`)
-Run: `npx tsc --noEmit` and `npx next lint` (confirm no errors)
-
-## Task 8: Build Dashboards and Official Views
+## Task 9: Build Dashboards and Official Views
 
 **Files:**
 - Create: `src/app/(app)/dashboard/page.tsx`
@@ -856,12 +862,12 @@ The PTJ benchmarking list must select only `rank` and `ptj_name` for all other P
 Dashboard access rules require a live published snapshot to exercise end to end — no
 live Supabase/Postgres instance is available in this environment (same limitation
 Tasks 3/5/6/7 already documented). Defer behavioral verification of "hidden before
-publication, visible after, PTJ scores hidden from benchmarking" to Task 11.
+publication, visible after, PTJ scores hidden from benchmarking" to Task 12.
 
 Run: `npm run test` (confirm no regressions)
 Run: `npx tsc --noEmit` and `npx next lint` (confirm no errors)
 
-## Task 9: Seed Q-STAR Components, Criteria, and 71 PTJ
+## Task 10: Seed Q-STAR Components, Criteria, and 71 PTJ
 
 **Files:**
 - Create: `scripts/seed-qstar.ts`
@@ -899,7 +905,7 @@ email `pentadbir@upm.edu.my`, a documented temporary password (read from a
 `SEED_PENTADBIR_PASSWORD` env var, not hardcoded in the script, so it isn't committed
 to the repo), full name `"Pentadbir Sistem"`, and `initialRole: "pentadbir"`. Skip
 seeding it (log a message, don't error) if a `qstar_users` row with that email already
-exists, so the script stays re-runnable. This is the only account Task 11's e2e suite
+exists, so the script stays re-runnable. This is the only account Task 12's e2e suite
 can rely on existing — everything else it needs (Peneraju/PTJ test accounts,
 assignments) must be created through Task 6's UI/commands within the e2e test itself,
 logged in as this bootstrap Pentadbir, not pre-seeded here.
@@ -909,7 +915,7 @@ logged in as this bootstrap Pentadbir, not pre-seeded here.
 Run: `npm run seed:qstar`
 Expected: database contains one active cycle, three components, fourteen criteria, and exactly 71 PTJ.
 
-## Task 10: Build Migration and Handover Package for UPM Stack
+## Task 11: Build Migration and Handover Package for UPM Stack
 
 **Files:**
 - Create: `docs/handover/migration.md`
@@ -1001,7 +1007,7 @@ main().catch((error) => {
 Run: `npm run verify:handover`
 Expected: every expected table prints one count and the command exits with code 0.
 
-## Task 11: End-to-End Workflow Verification
+## Task 12: End-to-End Workflow Verification
 
 **Files:**
 - Create: `tests/e2e/qstar-workflow.spec.ts`
