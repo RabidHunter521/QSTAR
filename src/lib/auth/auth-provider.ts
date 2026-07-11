@@ -35,4 +35,11 @@ export interface AuthProvider {
 
   /** Ends the current session. */
   signOut(): Promise<void>;
+
+  /**
+   * Creates a new auth-provider account for a UPM staff member with a
+   * Pentadbir-set temporary password. Implementations must reject
+   * non-UPM-domain emails themselves, same as signInWithPassword.
+   */
+  createUser(email: string, password: string): Promise<AuthUser>;
 }

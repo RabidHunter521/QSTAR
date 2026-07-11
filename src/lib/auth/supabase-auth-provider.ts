@@ -1,4 +1,5 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { AuthProvider, AuthUser, SignInResult } from "./auth-provider";
 import { isUpmEmail } from "./qstar-session";
@@ -14,6 +15,24 @@ function getSupabaseEnv(): { url: string; anonKey: string } {
   }
 
   return { url, anonKey };
+}
+
+// Service-role env accessor for admin-only operations (account
+// provisioning). Mirrors src/lib/storage/supabase-evidence-storage.ts's
+// getSupabaseEnv(): SUPABASE_SERVICE_ROLE_KEY is the same env var
+// introduced by Task 5's evidence storage adapter, reused here rather
+// than adding a second service-role variable.
+function getSupabaseServiceRoleEnv(): { url: string; serviceRoleKey: string } {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceRoleKey) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set to create auth-provider accounts."
+    );
+  }
+
+  return { url, serviceRoleKey };
 }
 
 // Creates a fresh server-side Supabase client for the current request,
@@ -86,6 +105,39 @@ export class SupabaseAuthProvider implements AuthProvider {
   async signOut(): Promise<void> {
     const supabase = await createSupabaseServerClient();
     await supabase.auth.signOut();
+  }
+
+  // Provisions a new auth-provider account for a Pentadbir-created
+  // Q-STAR user. Uses the Admin API (service-role key) rather than the
+  // request-scoped SSR client the other methods use, since this is not
+  // a self-service signup -- there is no public signup page (PRD:
+  // Pentadbir provisions accounts directly) and no email-confirmation
+  // flow, hence email_confirm: true.
+  async createUser(email: string, password: string): Promise<AuthUser> {
+    const trimmedEmail = email.trim();
+
+    // Belt-and-suspenders, same pattern as signInWithPassword: reject
+    // non-UPM emails before ever calling Supabase.
+    if (!isUpmEmail(trimmedEmail)) {
+      throw new Error("Emel mesti menggunakan domain @upm.edu.my.");
+    }
+
+    const { url, serviceRoleKey } = getSupabaseServiceRoleEnv();
+    const adminClient = createClient(url, serviceRoleKey);
+
+    const { data, error } = await adminClient.auth.admin.createUser({
+      email: trimmedEmail,
+      password,
+      email_confirm: true,
+    });
+
+    if (error || !data.user || !data.user.email) {
+      throw new Error(
+        `Gagal mencipta akaun pengguna: ${error?.message ?? "ralat tidak diketahui"}`
+      );
+    }
+
+    return { id: data.user.id, email: data.user.email };
   }
 }
 

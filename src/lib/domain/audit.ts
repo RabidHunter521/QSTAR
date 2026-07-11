@@ -10,7 +10,13 @@ import { query } from "../db/client";
 export type RecordAuditEventInput = {
   cycleId: string;
   criterionId?: string;
-  actorUserId: string;
+  // Nullable (widened from Task 5's original `string`): Task 6's
+  // createQstarUser is also called for a bootstrap Pentadbir account
+  // that has no prior actor (Task 9's seed script). audit_events.
+  // actor_user_id is already a nullable column, so this only relaxes
+  // the TS boundary to match the DB schema -- existing callers passing
+  // a definite actorUserId are unaffected.
+  actorUserId: string | null;
   action: string;
   beforeValue?: unknown;
   afterValue?: unknown;

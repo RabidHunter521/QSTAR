@@ -219,3 +219,143 @@ export async function hasCriterionEvidence(cycleId: string, criterionId: string)
 
   return rows.length > 0;
 }
+
+// --------------------------------------------------------------------
+// Task 6: Pentadbir user/role/assignment management read queries.
+// --------------------------------------------------------------------
+
+export type QstarUserWithRoles = {
+  id: string;
+  email: string;
+  fullName: string;
+  isActive: boolean;
+  roles: string[];
+};
+
+// One row per qstar_users record, with a roles: string[] built up from
+// the (possibly zero, possibly many) matching qstar_user_roles rows --
+// a fresh user with no role yet still appears with roles: [].
+export async function listQstarUsersWithRoles(): Promise<QstarUserWithRoles[]> {
+  const rows = await query<{
+    id: string;
+    email: string;
+    full_name: string;
+    is_active: boolean;
+    role: string | null;
+  }>(
+    `select u.id, u.email, u.full_name, u.is_active, r.role
+     from qstar_users u
+     left join qstar_user_roles r on r.user_id = u.id
+     order by u.full_name, u.email`
+  );
+
+  const usersById = new Map<string, QstarUserWithRoles>();
+
+  for (const row of rows) {
+    let user = usersById.get(row.id);
+    if (!user) {
+      user = {
+        id: row.id,
+        email: row.email,
+        fullName: row.full_name,
+        isActive: row.is_active,
+        roles: [],
+      };
+      usersById.set(row.id, user);
+    }
+    if (row.role) {
+      user.roles.push(row.role);
+    }
+  }
+
+  return Array.from(usersById.values());
+}
+
+export type CriterionAssignmentSummary = {
+  id: string;
+  code: string;
+  name: string;
+  assignedUsers: { id: string; fullName: string }[];
+};
+
+// All criteria in the given cycle, each with its current Peneraju
+// assignment(s) (criterion_assignments allows more than one Peneraju
+// per criterion). A criterion with no assignment yet still appears,
+// with an empty assignedUsers array.
+export async function getCriteriaWithAssignmentsForCycle(
+  cycleId: string
+): Promise<CriterionAssignmentSummary[]> {
+  const rows = await query<{
+    id: string;
+    code: string;
+    name: string;
+    assigned_user_id: string | null;
+    assigned_user_name: string | null;
+  }>(
+    `select c.id, c.code, c.name, u.id as assigned_user_id, u.full_name as assigned_user_name
+     from criteria c
+     left join criterion_assignments ca on ca.criterion_id = c.id
+     left join qstar_users u on u.id = ca.user_id
+     where c.cycle_id = $1
+     order by c.sort_order, c.name`,
+    [cycleId]
+  );
+
+  const criteriaById = new Map<string, CriterionAssignmentSummary>();
+
+  for (const row of rows) {
+    let criterion = criteriaById.get(row.id);
+    if (!criterion) {
+      criterion = { id: row.id, code: row.code, name: row.name, assignedUsers: [] };
+      criteriaById.set(row.id, criterion);
+    }
+    if (row.assigned_user_id && row.assigned_user_name) {
+      criterion.assignedUsers.push({ id: row.assigned_user_id, fullName: row.assigned_user_name });
+    }
+  }
+
+  return Array.from(criteriaById.values());
+}
+
+export type PtjAssignmentSummary = {
+  id: string;
+  name: string;
+  assignedUsers: { id: string; fullName: string }[];
+};
+
+// All active PTJs, each with its current ptj_assignments user(s) for
+// the given cycle (ptj_assignments is cycle-scoped in the schema, so
+// the join is filtered to this cycle_id rather than left unscoped).
+export async function getPtjsWithAssignmentsForCycle(
+  cycleId: string
+): Promise<PtjAssignmentSummary[]> {
+  const rows = await query<{
+    id: string;
+    name: string;
+    assigned_user_id: string | null;
+    assigned_user_name: string | null;
+  }>(
+    `select p.id, p.name, u.id as assigned_user_id, u.full_name as assigned_user_name
+     from ptjs p
+     left join ptj_assignments pa on pa.ptj_id = p.id and pa.cycle_id = $1
+     left join qstar_users u on u.id = pa.user_id
+     where p.is_active
+     order by p.display_order, p.name`,
+    [cycleId]
+  );
+
+  const ptjsById = new Map<string, PtjAssignmentSummary>();
+
+  for (const row of rows) {
+    let ptj = ptjsById.get(row.id);
+    if (!ptj) {
+      ptj = { id: row.id, name: row.name, assignedUsers: [] };
+      ptjsById.set(row.id, ptj);
+    }
+    if (row.assigned_user_id && row.assigned_user_name) {
+      ptj.assignedUsers.push({ id: row.assigned_user_id, fullName: row.assigned_user_name });
+    }
+  }
+
+  return Array.from(ptjsById.values());
+}
