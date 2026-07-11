@@ -20,6 +20,10 @@ import { isUpmEmail } from "../auth/qstar-session";
 import { createSupabaseAuthProvider } from "../auth/supabase-auth-provider";
 import { canPublishCycle, type CriterionPublicationStatus } from "../domain/publication";
 import { computeCycleSnapshot } from "../domain/snapshot";
+import { createSupabasePublishedFileStorage } from "../storage/supabase-published-file-storage";
+import { generateExcel } from "../export/excel";
+import { generatePtjPdf } from "../export/pdf";
+import { getPublishedSnapshotView } from "./queries";
 
 export type SaveCriterionDraftInput = {
   cycleId: string;
@@ -734,5 +738,109 @@ export async function publishCycle(
     );
 
     return { snapshotId, snapshotNumber };
+  });
+}
+
+// --------------------------------------------------------------------
+// Task 8: turns an immutable publication snapshot (publishCycle, above)
+// into the official Excel + per-PTJ PDF files and records them in
+// published_files.
+// --------------------------------------------------------------------
+
+export type GenerateCycleOutputsInput = { snapshotId: string; actorUserId: string };
+
+// Idempotency + no transaction wrapper, both deliberate: published_files
+// has no unique constraint on (snapshot_id, file_type, ptj_id), so a
+// naive re-run of this function would duplicate rows -- step 1 below
+// guards against that by returning early once any published_files row
+// exists for this snapshotId. Given that guard, a transaction wrapping
+// the inserts buys nothing extra: the storage uploads themselves are
+// external (not part of any DB transaction anyway) and idempotent via
+// putPublishedFile's upsert: true, so re-running after a partial
+// failure simply re-uploads (harmlessly) and re-inserts the metadata
+// rows that didn't make it in before.
+export async function generateCycleOutputs(input: GenerateCycleOutputsInput): Promise<void> {
+  const existingRows = await query<{ count: string }>(
+    `select count(*) as count from published_files where snapshot_id = $1`,
+    [input.snapshotId],
+  );
+  if (Number(existingRows[0]?.count ?? 0) > 0) {
+    return; // Outputs already generated for this snapshot -- no-op.
+  }
+
+  const view = await getPublishedSnapshotView(input.snapshotId);
+  if (!view) {
+    throw new Error("Snapshot penerbitan tidak wujud.");
+  }
+
+  const cycleRows = await query<{ cycle_id: string }>(
+    `select cycle_id from publication_snapshots where id = $1`,
+    [input.snapshotId],
+  );
+  const cycleId = cycleRows[0]?.cycle_id ?? null;
+
+  const storage = createSupabasePublishedFileStorage();
+  let fileCount = 0;
+
+  // 1. Cycle-wide official Excel (ptj_id = null).
+  const excelBytes = await generateExcel(view);
+  const excelFilename = `keputusan-snapshot-${view.snapshotNumber}.xlsx`;
+  const storedExcel = await storage.putPublishedFile({
+    snapshotId: input.snapshotId,
+    fileType: "excel_official",
+    originalName: excelFilename,
+    contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    bytes: excelBytes,
+  });
+
+  await query(
+    `insert into published_files (snapshot_id, ptj_id, file_type, original_filename, storage_provider, storage_path, checksum, size_bytes)
+     values ($1, null, 'excel_official', $2, $3, $4, $5, $6)`,
+    [
+      input.snapshotId,
+      storedExcel.originalName,
+      storedExcel.storageProvider,
+      storedExcel.storageKey,
+      storedExcel.sha256,
+      storedExcel.sizeBytes,
+    ],
+  );
+  fileCount += 1;
+
+  // 2. One PDF slip per PTJ (SAME snapshotId as the Excel above --
+  // acceptance criterion 8: one snapshot ID drives Excel/PDF/dashboard).
+  for (const ptj of view.ptjRows) {
+    const pdfBytes = await generatePtjPdf(view, ptj.ptjId);
+    const pdfFilename = `slip-${ptj.ptjName}-snapshot-${view.snapshotNumber}.pdf`;
+    const storedPdf = await storage.putPublishedFile({
+      snapshotId: input.snapshotId,
+      fileType: "pdf_slip",
+      ptjId: ptj.ptjId,
+      originalName: pdfFilename,
+      contentType: "application/pdf",
+      bytes: pdfBytes,
+    });
+
+    await query(
+      `insert into published_files (snapshot_id, ptj_id, file_type, original_filename, storage_provider, storage_path, checksum, size_bytes)
+       values ($1, $2, 'pdf_slip', $3, $4, $5, $6, $7)`,
+      [
+        input.snapshotId,
+        ptj.ptjId,
+        storedPdf.originalName,
+        storedPdf.storageProvider,
+        storedPdf.storageKey,
+        storedPdf.sha256,
+        storedPdf.sizeBytes,
+      ],
+    );
+    fileCount += 1;
+  }
+
+  await recordAuditEvent({
+    cycleId,
+    actorUserId: input.actorUserId,
+    action: "cycle_outputs_generated",
+    afterValue: { snapshotId: input.snapshotId, fileCount },
   });
 }

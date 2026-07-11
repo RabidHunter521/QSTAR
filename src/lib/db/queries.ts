@@ -9,6 +9,11 @@
 // provider -- per the PRD's portability requirement (section 11).
 
 import { query } from "./client";
+import type {
+  PublishedCriterionMark,
+  PublishedPtjRow,
+  PublishedSnapshotView,
+} from "../export/published-view";
 
 export type QstarUserRecord = {
   id: string;
@@ -358,4 +363,286 @@ export async function getPtjsWithAssignmentsForCycle(
   }
 
   return Array.from(ptjsById.values());
+}
+
+// --------------------------------------------------------------------
+// Task 8: Pentadbir review/publish/download read queries.
+// --------------------------------------------------------------------
+
+export type CriterionReviewSummary = {
+  id: string;
+  code: string;
+  name: string;
+  componentCode: string;
+  maxScore: number;
+  status: string;
+  returnedReason: string | null;
+};
+
+// Every criterion in a cycle plus its current criterion_submissions
+// status -- the review page's per-criterion list. A criterion with no
+// criterion_submissions row yet is reported as 'draft', same convention
+// as getAssignedCriteriaForCycle/getCriterionSubmissionStatus above.
+export async function getCriteriaWithStatusForCycle(
+  cycleId: string
+): Promise<CriterionReviewSummary[]> {
+  const rows = await query<{
+    id: string;
+    code: string;
+    name: string;
+    component_code: string;
+    max_score: string;
+    status: string | null;
+    returned_reason: string | null;
+  }>(
+    `select c.id, c.code, c.name, c.component_code, c.max_score, cs.status, cs.returned_reason
+     from criteria c
+     left join criterion_submissions cs on cs.cycle_id = c.cycle_id and cs.criterion_id = c.id
+     where c.cycle_id = $1
+     order by c.sort_order, c.code`,
+    [cycleId]
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    componentCode: row.component_code,
+    maxScore: Number(row.max_score),
+    status: row.status ?? "draft",
+    returnedReason: row.returned_reason,
+  }));
+}
+
+export type CriterionScoreRow = {
+  ptjId: string;
+  ptjName: string;
+  rawScore: string;
+};
+
+// A criterion's 71 PTJ scores, joined with each PTJ's name, for the
+// review page's read-only score table.
+export async function getCriterionScoresWithPtjNames(
+  cycleId: string,
+  criterionId: string
+): Promise<CriterionScoreRow[]> {
+  const rows = await query<{ ptj_id: string; ptj_name: string; raw_score: string }>(
+    `select s.ptj_id, p.name as ptj_name, s.raw_score
+     from scores s
+     join ptjs p on p.id = s.ptj_id
+     where s.cycle_id = $1 and s.criterion_id = $2
+     order by p.display_order, p.name`,
+    [cycleId, criterionId]
+  );
+
+  return rows.map((row) => ({ ptjId: row.ptj_id, ptjName: row.ptj_name, rawScore: row.raw_score }));
+}
+
+export type EvidenceFileRecord = {
+  originalFilename: string;
+  storagePath: string;
+};
+
+// The one evidence file for a criterion, if any -- the review page uses
+// storagePath to request a signed read URL from the EvidenceStorage
+// adapter (never exposing the raw storage key to the browser directly).
+export async function getCriterionEvidenceFile(
+  cycleId: string,
+  criterionId: string
+): Promise<EvidenceFileRecord | null> {
+  const rows = await query<{ original_filename: string; storage_path: string }>(
+    `select original_filename, storage_path from evidence_files where cycle_id = $1 and criterion_id = $2 limit 1`,
+    [cycleId, criterionId]
+  );
+
+  const row = rows[0];
+  return row ? { originalFilename: row.original_filename, storagePath: row.storage_path } : null;
+}
+
+export type PublicationSnapshotSummary = {
+  id: string;
+  cycleId: string;
+  snapshotNumber: number;
+  publishedAt: string;
+};
+
+// The most recent publish/republish event for a cycle (highest
+// snapshot_number), or null if the cycle has never been published --
+// the review page shows "Belum diterbitkan" in that case.
+export async function getLatestPublicationSnapshot(
+  cycleId: string
+): Promise<PublicationSnapshotSummary | null> {
+  const rows = await query<{
+    id: string;
+    cycle_id: string;
+    snapshot_number: number;
+    published_at: string;
+  }>(
+    `select id, cycle_id, snapshot_number, published_at
+     from publication_snapshots
+     where cycle_id = $1
+     order by snapshot_number desc
+     limit 1`,
+    [cycleId]
+  );
+
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    cycleId: row.cycle_id,
+    snapshotNumber: row.snapshot_number,
+    publishedAt: row.published_at,
+  };
+}
+
+export type PublishedFileRecord = {
+  id: string;
+  ptjId: string | null;
+  fileType: string;
+  originalFilename: string;
+  storagePath: string;
+};
+
+// All generated output files for a snapshot (one excel_official row
+// with ptjId null, plus one pdf_slip row per PTJ) -- the review page's
+// download-link list.
+export async function getPublishedFilesForSnapshot(
+  snapshotId: string
+): Promise<PublishedFileRecord[]> {
+  const rows = await query<{
+    id: string;
+    ptj_id: string | null;
+    file_type: string;
+    original_filename: string;
+    storage_path: string;
+  }>(
+    `select id, ptj_id, file_type, original_filename, storage_path
+     from published_files
+     where snapshot_id = $1
+     order by file_type, ptj_id`,
+    [snapshotId]
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    ptjId: row.ptj_id,
+    fileType: row.file_type,
+    originalFilename: row.original_filename,
+    storagePath: row.storage_path,
+  }));
+}
+
+// Builds the PublishedSnapshotView (src/lib/export/published-view.ts)
+// that the pure generators (generateExcel/generatePtjPdf) consume, by
+// joining publication_snapshots (-> cycles.name), published_ptj_results
+// (-> ptjs.name, ordered by rank), and published_criterion_results
+// (-> criteria.code/name/component_code). criteriaColumns comes from
+// the cycle's own criteria (not from published_criterion_results) so
+// every column exists even if some PTJ is missing a mark for it, per
+// the brief.
+export async function getPublishedSnapshotView(
+  snapshotId: string
+): Promise<PublishedSnapshotView | null> {
+  const snapshotRows = await query<{
+    id: string;
+    snapshot_number: number;
+    cycle_id: string;
+    cycle_name: string;
+  }>(
+    `select ps.id, ps.snapshot_number, ps.cycle_id, c.name as cycle_name
+     from publication_snapshots ps
+     join cycles c on c.id = ps.cycle_id
+     where ps.id = $1`,
+    [snapshotId]
+  );
+  const snapshot = snapshotRows[0];
+  if (!snapshot) {
+    return null;
+  }
+
+  const criteriaRows = await query<{ id: string; code: string; component_code: string }>(
+    `select id, code, component_code from criteria where cycle_id = $1 order by component_code, code`,
+    [snapshot.cycle_id]
+  );
+  const criteriaColumns = criteriaRows.map((row) => ({
+    criterionId: row.id,
+    criterionCode: row.code,
+    componentCode: row.component_code as "A" | "B" | "C",
+  }));
+
+  const ptjResultRows = await query<{
+    ptj_id: string;
+    ptj_name: string;
+    component_a_score: string;
+    component_b_score: string;
+    component_c_score: string;
+    total_score: string;
+    star_rating: number;
+    rank: number;
+  }>(
+    `select r.ptj_id, p.name as ptj_name, r.component_a_score, r.component_b_score,
+            r.component_c_score, r.total_score, r.star_rating, r.rank
+     from published_ptj_results r
+     join ptjs p on p.id = r.ptj_id
+     where r.snapshot_id = $1
+     order by r.rank`,
+    [snapshotId]
+  );
+
+  const criterionResultRows = await query<{
+    ptj_id: string;
+    criterion_id: string;
+    raw_score: string;
+    max_score: string;
+    counted_in_total: boolean;
+    criterion_code: string;
+    criterion_name: string;
+    component_code: string;
+  }>(
+    `select cr.ptj_id, cr.criterion_id, cr.raw_score, cr.max_score, cr.counted_in_total,
+            c.code as criterion_code, c.name as criterion_name, c.component_code
+     from published_criterion_results cr
+     join criteria c on c.id = cr.criterion_id
+     where cr.snapshot_id = $1`,
+    [snapshotId]
+  );
+
+  const marksByPtjId = new Map<string, PublishedCriterionMark[]>();
+  for (const row of criterionResultRows) {
+    const marks = marksByPtjId.get(row.ptj_id) ?? [];
+    marks.push({
+      criterionId: row.criterion_id,
+      criterionCode: row.criterion_code,
+      criterionName: row.criterion_name,
+      componentCode: row.component_code as "A" | "B" | "C",
+      rawScore: Number(row.raw_score),
+      maxScore: Number(row.max_score),
+      countedInTotal: row.counted_in_total,
+    });
+    marksByPtjId.set(row.ptj_id, marks);
+  }
+
+  const ptjRows: PublishedPtjRow[] = ptjResultRows.map((row) => ({
+    ptjId: row.ptj_id,
+    ptjName: row.ptj_name,
+    rank: row.rank,
+    componentA: Number(row.component_a_score),
+    componentB: Number(row.component_b_score),
+    componentC: Number(row.component_c_score),
+    total: Number(row.total_score),
+    star: row.star_rating,
+    criteria: marksByPtjId.get(row.ptj_id) ?? [],
+  }));
+
+  return {
+    snapshotId: snapshot.id,
+    snapshotNumber: snapshot.snapshot_number,
+    cycleName: snapshot.cycle_name,
+    criteriaColumns,
+    ptjRows,
+  };
 }
