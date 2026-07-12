@@ -451,6 +451,15 @@ button {
   background-color: #ffc7ce;
 }
 
+/* Pentadbir "Set Kriteria dan Peneraju" component-total validity signal. */
+.pentadbir-validity-ok {
+  color: #2e7d32;
+}
+.pentadbir-validity-bad {
+  color: #c62828;
+  font-weight: bold;
+}
+
 /* --- PTJ dashboard ---------------------------------------------------- */
 
 .ptj-dashboard-page h1 {

@@ -282,8 +282,10 @@ export type CriterionAssignmentSummary = {
   id: string;
   code: string;
   name: string;
+  description: string | null;
   componentCode: "A" | "B" | "C";
   maxScore: number;
+  sortOrder: number;
   penerajuCode: string | null;
   isActive: boolean;
   assignedUsers: { id: string; fullName: string }[];
@@ -302,14 +304,17 @@ export async function getCriteriaWithAssignmentsForCycle(
     id: string;
     code: string;
     name: string;
+    description: string | null;
     component_code: string;
     max_score: string;
+    sort_order: number;
     peneraju_code: string | null;
     is_active: boolean;
     assigned_user_id: string | null;
     assigned_user_name: string | null;
   }>(
-    `select c.id, c.code, c.name, c.component_code, c.max_score, c.peneraju_code, c.is_active,
+    `select c.id, c.code, c.name, c.description, c.component_code, c.max_score, c.sort_order,
+            c.peneraju_code, c.is_active,
             u.id as assigned_user_id, u.full_name as assigned_user_name
      from criteria c
      left join criterion_assignments ca on ca.criterion_id = c.id
@@ -328,8 +333,10 @@ export async function getCriteriaWithAssignmentsForCycle(
         id: row.id,
         code: row.code,
         name: row.name,
+        description: row.description,
         componentCode: row.component_code as "A" | "B" | "C",
         maxScore: Number(row.max_score),
+        sortOrder: row.sort_order,
         penerajuCode: row.peneraju_code,
         isActive: row.is_active,
         assignedUsers: [],
