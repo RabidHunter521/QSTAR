@@ -8,6 +8,7 @@
 // exactly like src/app/(app)/peneraju/[criterionId]/actions.ts does.
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import type { QstarSession } from "@/lib/auth/qstar-session";
 import {
@@ -70,6 +71,13 @@ export async function createUserAction(
     return { error: error instanceof Error ? error.message : "Gagal mencipta pengguna." };
   }
 
+  // Without this, the page's Server Component keeps its stale pre-mutation
+  // data (Peneraju/PTJ dropdowns wouldn't list the just-created user) until
+  // the next unrelated navigation -- caught live against a real database,
+  // where "Pengguna berjaya dicipta." showed but the user list didn't
+  // update until a manual reload.
+  revalidatePath("/pentadbir/criteria");
+
   return { success: "Pengguna berjaya dicipta." };
 }
 
@@ -100,6 +108,8 @@ export async function deactivateUserAction(
     return { error: error instanceof Error ? error.message : "Gagal menyahaktifkan pengguna." };
   }
 
+  revalidatePath("/pentadbir/criteria");
+
   return { success: "Pengguna berjaya dinyahaktifkan." };
 }
 
@@ -120,6 +130,8 @@ export async function assignCriterionAction(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Gagal menugaskan Peneraju." };
   }
+
+  revalidatePath("/pentadbir/criteria");
 
   return { success: "Peneraju berjaya ditugaskan." };
 }
@@ -142,6 +154,8 @@ export async function assignPtjUserAction(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Gagal menugaskan pengguna PTJ." };
   }
+
+  revalidatePath("/pentadbir/criteria");
 
   return { success: "Pengguna PTJ berjaya ditugaskan." };
 }

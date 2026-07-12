@@ -8,6 +8,7 @@
 // ../criteria/actions.ts.
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import type { QstarSession } from "@/lib/auth/qstar-session";
 import {
@@ -67,6 +68,8 @@ export async function returnCriterionAction(
     return { error: error instanceof Error ? error.message : "Gagal memulangkan kriteria." };
   }
 
+  revalidatePath("/pentadbir/review");
+
   return { success: "Kriteria berjaya dipulangkan." };
 }
 
@@ -83,6 +86,8 @@ export async function approveCriterionAction(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Gagal meluluskan kriteria." };
   }
+
+  revalidatePath("/pentadbir/review");
 
   return { success: "Kriteria berjaya diluluskan." };
 }
@@ -125,6 +130,8 @@ export async function adminEditScoreAction(
     return { error: error instanceof Error ? error.message : "Gagal menyunting markah." };
   }
 
+  revalidatePath("/pentadbir/review");
+
   return { success: "Markah berjaya disunting." };
 }
 
@@ -148,6 +155,15 @@ export async function publishCycleAction(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Gagal menerbitkan kitaran." };
   }
+
+  // Publishing changes what the review page shows (a new snapshot,
+  // download links) AND what the global/PTJ dashboards show (a cycle
+  // that was previously hidden/empty becomes visible) -- revalidate all
+  // three so nobody needs a manual reload to see the just-published
+  // result.
+  revalidatePath("/pentadbir/review");
+  revalidatePath("/dashboard");
+  revalidatePath("/ptj");
 
   return { success: "Kitaran berjaya diterbitkan." };
 }

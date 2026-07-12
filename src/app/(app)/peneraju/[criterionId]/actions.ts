@@ -11,6 +11,7 @@
 // convenience only and must never be trusted on its own.
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import type { QstarSession } from "@/lib/auth/qstar-session";
 import { getActiveCycle, getActivePtjs, getCriterionDetail } from "@/lib/db/queries";
@@ -84,6 +85,9 @@ export async function saveDraftAction(
     return { error: error instanceof Error ? error.message : "Gagal menyimpan draf." };
   }
 
+  revalidatePath(`/peneraju/${criterionId}`);
+  revalidatePath("/peneraju");
+
   return { success: "Draf berjaya disimpan." };
 }
 
@@ -99,6 +103,9 @@ export async function submitCriterionAction(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Gagal menghantar kriteria." };
   }
+
+  revalidatePath(`/peneraju/${criterionId}`);
+  revalidatePath("/peneraju");
 
   return { success: "Kriteria berjaya dihantar untuk semakan." };
 }
@@ -129,6 +136,8 @@ export async function uploadEvidenceAction(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Gagal memuat naik fail bukti." };
   }
+
+  revalidatePath(`/peneraju/${criterionId}`);
 
   return { success: "Fail bukti berjaya dimuat naik." };
 }
