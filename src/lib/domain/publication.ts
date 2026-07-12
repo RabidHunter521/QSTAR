@@ -8,6 +8,10 @@ export type CriterionPublicationStatus =
 export type CyclePublicationState = {
   cycleId: string;
   criteria: Array<{ criterionId: string; status: CriterionPublicationStatus }>;
+  // Optional structural gate (Pentadbir criteria-authoring feature). When
+  // provided, every component must be valid before publication; existing
+  // callers that omit it keep today's behavior.
+  componentValidity?: Array<{ componentCode: "A" | "B" | "C"; valid: boolean }>;
 };
 
 export type PublicationDecision =
@@ -34,6 +38,16 @@ export function canPublishCycle(state: CyclePublicationState): PublicationDecisi
       canPublish: false,
       reason: "Semua kriteria mesti diluluskan atau dikunci sebelum penerbitan.",
       blockingCriterionIds: blocking.map((criterion) => criterion.criterionId),
+    };
+  }
+
+  const invalidComponents = (state.componentValidity ?? []).filter((component) => !component.valid);
+  if (invalidComponents.length > 0) {
+    return {
+      canPublish: false,
+      reason:
+        "Struktur komponen tidak lengkap: jumlah markah penuh kriteria mesti sepadan dengan komponen (A=60, B=30, C=10).",
+      blockingCriterionIds: [],
     };
   }
 
