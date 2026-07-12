@@ -23,7 +23,8 @@ import { computeCycleSnapshot } from "../domain/snapshot";
 import { createSupabasePublishedFileStorage } from "../storage/supabase-published-file-storage";
 import { generateExcel } from "../export/excel";
 import { generatePtjPdf } from "../export/pdf";
-import { getPublishedSnapshotView } from "./queries";
+import { getPublishedSnapshotView, hasPublishedSnapshotForCycle } from "./queries";
+import { isCycleStructureEditable } from "../domain/criteria-structure";
 
 export type SaveCriterionDraftInput = {
   cycleId: string;
@@ -885,5 +886,241 @@ export async function generateCycleOutputs(input: GenerateCycleOutputsInput): Pr
     actorUserId: input.actorUserId,
     action: "cycle_outputs_generated",
     afterValue: { snapshotId: input.snapshotId, filesWritten, expectedCount },
+  });
+}
+
+// --------------------------------------------------------------------
+// Pentadbir criteria/sub-kriteria authoring (2026-07-12). Structure may
+// only change while the cycle is draft/active with no published snapshot
+// (PRD §7). Every command here is additionally gated at the action layer
+// by a pentadbir role re-check.
+// --------------------------------------------------------------------
+
+export type CreateCriterionInput = {
+  cycleId: string;
+  componentCode: "A" | "B" | "C";
+  code: string;
+  name: string;
+  description: string | null;
+  maxScore: number;
+  sortOrder: number;
+  actorUserId: string;
+};
+
+export type UpdateCriterionInput = {
+  criterionId: string;
+  name: string;
+  description: string | null;
+  componentCode: "A" | "B" | "C";
+  maxScore: number;
+  sortOrder: number;
+  reason: string;
+  actorUserId: string;
+};
+
+export type DeleteCriterionInput = { criterionId: string; actorUserId: string };
+
+// Throws a BM error if the cycle's structure is frozen (locked/published
+// or any published snapshot exists). Shared by every criteria/sub-kriteria
+// mutation so the guard can never be forgotten on one path.
+async function assertCycleStructureEditable(cycleId: string): Promise<void> {
+  const cycleRows = await query<{ status: string }>(
+    `select status from cycles where id = $1`,
+    [cycleId],
+  );
+  const cycle = cycleRows[0];
+  if (!cycle) {
+    throw new Error("Kitaran tidak wujud.");
+  }
+  const hasSnapshot = await hasPublishedSnapshotForCycle(cycleId);
+  if (!isCycleStructureEditable(cycle.status, hasSnapshot)) {
+    throw new Error(
+      "Kitaran telah dikunci atau diterbitkan; struktur kriteria tidak boleh diubah lagi.",
+    );
+  }
+}
+
+// Looks up a criterion's owning cycle_id (mutations receive a criterionId
+// but the guard/audit need the cycleId).
+async function getCriterionCycleId(criterionId: string): Promise<string> {
+  const rows = await query<{ cycle_id: string }>(
+    `select cycle_id from criteria where id = $1`,
+    [criterionId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw new Error("Kriteria tidak wujud.");
+  }
+  return row.cycle_id;
+}
+
+export async function createCriterion(input: CreateCriterionInput): Promise<{ id: string }> {
+  await assertCycleStructureEditable(input.cycleId);
+
+  const rows = await query<{ id: string }>(
+    `insert into criteria (cycle_id, component_code, code, name, description, max_score, sort_order)
+     values ($1, $2, $3, $4, $5, $6, $7)
+     returning id`,
+    [
+      input.cycleId,
+      input.componentCode,
+      input.code,
+      input.name,
+      input.description,
+      input.maxScore,
+      input.sortOrder,
+    ],
+  );
+  const id = rows[0]!.id;
+
+  await recordAuditEvent({
+    cycleId: input.cycleId,
+    criterionId: id,
+    actorUserId: input.actorUserId,
+    action: "criterion_created",
+    afterValue: {
+      componentCode: input.componentCode,
+      code: input.code,
+      name: input.name,
+      maxScore: input.maxScore,
+    },
+  });
+
+  return { id };
+}
+
+export async function updateCriterion(input: UpdateCriterionInput): Promise<void> {
+  const cycleId = await getCriterionCycleId(input.criterionId);
+  await assertCycleStructureEditable(cycleId);
+
+  const beforeRows = await query<{
+    component_code: string;
+    code: string;
+    name: string;
+    description: string | null;
+    max_score: string;
+    sort_order: number;
+  }>(
+    `select component_code, code, name, description, max_score, sort_order
+     from criteria where id = $1`,
+    [input.criterionId],
+  );
+  const before = beforeRows[0]!;
+
+  // Guard: never let a max_score reduction silently invalidate scores a
+  // Peneraju already entered for this criterion.
+  const maxScoreRows = await query<{ max: string | null }>(
+    `select max(raw_score) as max from scores where criterion_id = $1`,
+    [input.criterionId],
+  );
+  const highestExistingScore = maxScoreRows[0]?.max === null || maxScoreRows[0]?.max === undefined
+    ? null
+    : Number(maxScoreRows[0].max);
+  if (highestExistingScore !== null && input.maxScore < highestExistingScore) {
+    throw new Error(
+      `Markah penuh baharu (${input.maxScore}) lebih rendah daripada markah sedia ada (${highestExistingScore}). Betulkan markah dahulu.`,
+    );
+  }
+
+  await query(
+    `update criteria
+       set component_code = $2, name = $3, description = $4, max_score = $5, sort_order = $6, updated_at = now()
+     where id = $1`,
+    [
+      input.criterionId,
+      input.componentCode,
+      input.name,
+      input.description,
+      input.maxScore,
+      input.sortOrder,
+    ],
+  );
+
+  await recordAuditEvent({
+    cycleId,
+    criterionId: input.criterionId,
+    actorUserId: input.actorUserId,
+    action: "criterion_updated",
+    beforeValue: {
+      componentCode: before.component_code,
+      name: before.name,
+      description: before.description,
+      maxScore: Number(before.max_score),
+      sortOrder: before.sort_order,
+    },
+    afterValue: {
+      componentCode: input.componentCode,
+      name: input.name,
+      description: input.description,
+      maxScore: input.maxScore,
+      sortOrder: input.sortOrder,
+    },
+    reason: input.reason,
+  });
+}
+
+// deleteCriterion: cascade coverage confirmed LIVE against the Supabase
+// DB (Task 5 Step 3, 2026-07-12) via
+//   select conrelid::regclass as child, confrelid::regclass as parent, confdeltype
+//   from pg_constraint where confrelid = 'criteria'::regclass;
+// criterion_assignments, criterion_submissions, scores, and
+// evidence_files all reported confdeltype = 'c' (CASCADE), so no
+// explicit child-row deletes are required for those four tables --
+// matching the brief's expectation exactly.
+//
+// IMPORTANT UNRESOLVED ISSUE found by the same check, outside the
+// brief's four-table list: audit_events.criterion_id also references
+// criteria(id), but with confdeltype = 'a' (NO ACTION), and audit_events
+// additionally has a BEFORE UPDATE OR DELETE trigger
+// (audit_events_no_update_delete, migration 202607110005) that raises on
+// any attempted mutation, per PRD 9's append-only audit trail. Because
+// createCriterion (above) always writes a 'criterion_created' audit_event
+// row referencing the new criterion's id, EVERY criterion created through
+// this module already has at least one audit_events row pointing at it by
+// the time anyone could call deleteCriterion. Verified live in a rolled-
+// back transaction: inserting a criterion, inserting one audit_events row
+// referencing it, then running `delete from criteria where id = $1`
+// raises: "update or delete on table \"criteria\" violates foreign key
+// constraint \"audit_events_criterion_id_fkey\" on table \"audit_events\"".
+// There is no fix available from this file alone -- neither pre-deleting
+// nor nulling the referencing audit_events row is possible (DELETE is
+// blocked by the same FK's NO ACTION rule; UPDATE ... set criterion_id =
+// null is blocked by the append-only trigger itself). Separately verified
+// that even in the hypothetical case of a criterion with zero prior
+// audit_events rows (so the DELETE above would succeed), this function's
+// own trailing recordAuditEvent call below then fails too: it inserts a
+// FRESH audit_events row whose criterion_id points at the id that was
+// just deleted, and the same FK requires that referenced row to still
+// exist at INSERT time ("insert or update on table \"audit_events\"
+// violates foreign key constraint \"audit_events_criterion_id_fkey\"").
+// So there is no code path in which deleteCriterion, as specified, can
+// complete successfully. Resolving this requires a schema decision (e.g.
+// a soft-delete flag on criteria instead of a hard DELETE, or relaxing
+// audit_events.criterion_id to not hard-block) that is out of scope for
+// a commands.ts-only task -- see task-5-report.md for the full write-up.
+// The function below is left exactly as specified by the brief so the
+// gap is visible and fixable by a follow-up schema task rather than
+// papered over here.
+export async function deleteCriterion(input: DeleteCriterionInput): Promise<void> {
+  const cycleId = await getCriterionCycleId(input.criterionId);
+  await assertCycleStructureEditable(cycleId);
+
+  // Count the pre-publication draft data that will cascade, for the audit
+  // record. ON DELETE CASCADE on the child tables removes the rows; this
+  // read is purely so the audit trail states what was removed.
+  const scoreCountRows = await query<{ count: string }>(
+    `select count(*) as count from scores where criterion_id = $1`,
+    [input.criterionId],
+  );
+  const affectedScores = Number(scoreCountRows[0]!.count);
+
+  await query(`delete from criteria where id = $1`, [input.criterionId]);
+
+  await recordAuditEvent({
+    cycleId,
+    criterionId: input.criterionId,
+    actorUserId: input.actorUserId,
+    action: "criterion_deleted",
+    beforeValue: { criterionId: input.criterionId, affectedScores },
   });
 }
