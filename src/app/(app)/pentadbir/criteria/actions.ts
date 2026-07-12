@@ -14,6 +14,7 @@ import type { QstarSession } from "@/lib/auth/qstar-session";
 import {
   assignCriterion,
   assignPtjUser,
+  assignRole,
   createQstarUser,
   deactivateQstarUser,
 } from "@/lib/db/commands";
@@ -111,6 +112,34 @@ export async function deactivateUserAction(
   revalidatePath("/pentadbir/criteria");
 
   return { success: "Pengguna berjaya dinyahaktifkan." };
+}
+
+// Grants an ADDITIONAL role to an existing user (PRD section 5: a user
+// may hold more than one role). Bound with the target userId. The
+// underlying assignRole command is idempotent (unique (user_id, role),
+// on conflict do nothing), so re-granting a held role is a harmless
+// no-op. The page only offers roles the user does not already hold.
+export async function assignRoleAction(
+  userId: string,
+  _previousState: PentadbirActionState,
+  formData: FormData
+): Promise<PentadbirActionState> {
+  const session = await authorizePentadbir();
+
+  const role = String(formData.get(`role-${userId}`) ?? "");
+  if (role !== "pentadbir" && role !== "peneraju" && role !== "ptj") {
+    return { error: "Sila pilih peranan yang sah." };
+  }
+
+  try {
+    await assignRole({ userId, role, actorUserId: session.qstarUserId });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Gagal menambah peranan." };
+  }
+
+  revalidatePath("/pentadbir/criteria");
+
+  return { success: "Peranan berjaya ditambah." };
 }
 
 export async function assignCriterionAction(

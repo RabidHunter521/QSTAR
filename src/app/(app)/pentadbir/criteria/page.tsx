@@ -10,7 +10,13 @@ import {
 } from "@/lib/db/queries";
 import { ActionForm } from "./action-form";
 import { CreateUserForm } from "./create-user-form";
-import { assignCriterionAction, assignPtjUserAction, createUserAction, deactivateUserAction } from "./actions";
+import {
+  assignCriterionAction,
+  assignPtjUserAction,
+  assignRoleAction,
+  createUserAction,
+  deactivateUserAction,
+} from "./actions";
 
 // Pentadbir user/role/assignment setup (Task 6). Per this task's
 // resolution #4 (PRD 8.1: "menyembunyikan item menu sahaja tidak
@@ -27,6 +33,8 @@ const ROLE_LABELS: Record<string, string> = {
   peneraju: "Peneraju",
   ptj: "PTJ",
 };
+
+const ALL_ROLES = ["pentadbir", "peneraju", "ptj"] as const;
 
 export default async function PentadbirCriteriaPage() {
   const session = await getQstarSession();
@@ -82,9 +90,29 @@ export default async function PentadbirCriteriaPage() {
                 <td>{user.isActive ? "Aktif" : "Tidak aktif"}</td>
                 <td>
                   {user.isActive && (
-                    <ActionForm action={deactivateUserAction.bind(null, user.id)}>
-                      <button type="submit">Nyahaktifkan</button>
-                    </ActionForm>
+                    <div className="pentadbir-user-actions">
+                      {(() => {
+                        const missingRoles = ALL_ROLES.filter((role) => !user.roles.includes(role));
+                        return missingRoles.length === 0 ? null : (
+                          <ActionForm action={assignRoleAction.bind(null, user.id)}>
+                            <select name={`role-${user.id}`} defaultValue="" required aria-label="Tambah peranan">
+                              <option value="" disabled>
+                                Tambah peranan
+                              </option>
+                              {missingRoles.map((role) => (
+                                <option key={role} value={role}>
+                                  {ROLE_LABELS[role]}
+                                </option>
+                              ))}
+                            </select>
+                            <button type="submit">Tambah peranan</button>
+                          </ActionForm>
+                        );
+                      })()}
+                      <ActionForm action={deactivateUserAction.bind(null, user.id)}>
+                        <button type="submit">Nyahaktifkan</button>
+                      </ActionForm>
+                    </div>
                   )}
                 </td>
               </tr>
