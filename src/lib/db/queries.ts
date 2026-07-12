@@ -849,3 +849,122 @@ export async function getBenchmarkingList(snapshotId: string): Promise<Benchmark
 
   return rows.map((row) => ({ ptjName: row.name, rank: row.rank }));
 }
+
+// --------------------------------------------------------------------
+// Task 4 (Pentadbir criteria CRUD / component peneraju / dashboard
+// charts plan): structure read queries -- a cycle's A/B/C component
+// configuration, criteria, and sub_criteria (added by the
+// 202607120001 migration), plus the editability checks (published
+// snapshot existence, active cycle status) the criteria-authoring
+// feature needs before allowing edits.
+// --------------------------------------------------------------------
+
+export type ComponentConfigRow = {
+  componentCode: "A" | "B" | "C";
+  name: string;
+  maxScore: number;
+  countsTopN: number | null;
+};
+
+// The A/B/C component configuration for a cycle. counts_top_n is null for
+// plain-sum components (A, C) and 3 for Component B's "top 3 of 5" rule.
+export async function getComponentsForCycle(cycleId: string): Promise<ComponentConfigRow[]> {
+  const rows = await query<{ code: string; name: string; max_score: string; counts_top_n: number | null }>(
+    `select code, name, max_score, counts_top_n from components where cycle_id = $1 order by code`,
+    [cycleId]
+  );
+  return rows.map((row) => ({
+    componentCode: row.code as "A" | "B" | "C",
+    name: row.name,
+    maxScore: Number(row.max_score),
+    countsTopN: row.counts_top_n,
+  }));
+}
+
+export type StructureCriterion = {
+  id: string;
+  componentCode: "A" | "B" | "C";
+  code: string;
+  name: string;
+  description: string | null;
+  maxScore: number;
+  sortOrder: number;
+};
+
+export async function getCriteriaForStructure(cycleId: string): Promise<StructureCriterion[]> {
+  const rows = await query<{
+    id: string;
+    component_code: string;
+    code: string;
+    name: string;
+    description: string | null;
+    max_score: string;
+    sort_order: number;
+  }>(
+    `select id, component_code, code, name, description, max_score, sort_order
+     from criteria where cycle_id = $1 order by component_code, sort_order, code`,
+    [cycleId]
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    componentCode: row.component_code as "A" | "B" | "C",
+    code: row.code,
+    name: row.name,
+    description: row.description,
+    maxScore: Number(row.max_score),
+    sortOrder: row.sort_order,
+  }));
+}
+
+export type StructureSubCriterion = {
+  id: string;
+  criterionId: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+};
+
+export async function getSubCriteriaForCycle(cycleId: string): Promise<StructureSubCriterion[]> {
+  const rows = await query<{
+    id: string;
+    criterion_id: string;
+    name: string;
+    description: string | null;
+    sort_order: number;
+  }>(
+    `select sc.id, sc.criterion_id, sc.name, sc.description, sc.sort_order
+     from sub_criteria sc
+     join criteria c on c.id = sc.criterion_id
+     where c.cycle_id = $1
+     order by sc.sort_order, sc.name`,
+    [cycleId]
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    criterionId: row.criterion_id,
+    name: row.name,
+    description: row.description,
+    sortOrder: row.sort_order,
+  }));
+}
+
+// Whether a cycle has ever been published -- the criteria-authoring
+// feature uses this to lock structural edits (adding/removing
+// criteria/sub-criteria, changing max scores) once official output has
+// been generated from the cycle's structure.
+export async function hasPublishedSnapshotForCycle(cycleId: string): Promise<boolean> {
+  const rows = await query<{ id: string }>(
+    `select id from publication_snapshots where cycle_id = $1 limit 1`,
+    [cycleId]
+  );
+  return rows.length > 0;
+}
+
+export type ActiveCycleWithStatus = { id: string; name: string; status: string };
+
+export async function getActiveCycleWithStatus(): Promise<ActiveCycleWithStatus | null> {
+  const rows = await query<{ id: string; name: string; status: string }>(
+    `select id, name, status from cycles where status = 'active' limit 1`
+  );
+  return rows[0] ?? null;
+}
