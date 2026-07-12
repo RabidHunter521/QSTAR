@@ -12,6 +12,7 @@ import {
   type PtjRecord,
 } from "@/lib/db/queries";
 import { createSupabasePublishedFileStorage } from "@/lib/storage/supabase-published-file-storage";
+import { componentLabelWithWeight } from "@/lib/domain/scoring";
 import { DashboardCards, type DashboardStatCard } from "@/components/dashboard-cards";
 import { StatusBadge } from "@/components/status-badge";
 
@@ -113,7 +114,7 @@ async function PtjDashboardBody({
   if (!latestSnapshot) {
     return (
       <p className="ptj-dashboard-empty-state">
-        Tiada keputusan rasmi telah diterbitkan lagi bagi kitaran {selectedCycle.cycleName}.
+        Tiada keputusan rasmi telah diterbitkan lagi bagi sesi penilaian {selectedCycle.cycleName}.
       </p>
     );
   }
@@ -128,7 +129,7 @@ async function PtjDashboardBody({
   if (!ownResult) {
     return (
       <p className="ptj-dashboard-empty-state">
-        Tiada keputusan rasmi bagi PTJ ini dalam kitaran {selectedCycle.cycleName}.
+        Tiada keputusan rasmi bagi PTJ ini dalam sesi penilaian {selectedCycle.cycleName}.
       </p>
     );
   }
@@ -141,14 +142,14 @@ async function PtjDashboardBody({
   const cards: DashboardStatCard[] = [
     { label: "Jumlah Skor (%)", value: ownResult.total.toFixed(2) },
     { label: "Kedudukan", value: `${ownResult.rank} / ${ownResult.ptjCount}` },
-    { label: "Komponen A (Maks 60)", value: ownResult.componentA.toFixed(2) },
-    { label: "Komponen B (Maks 30)", value: ownResult.componentB.toFixed(2) },
-    { label: "Komponen C (Maks 10)", value: ownResult.componentC.toFixed(2) },
+    { label: componentLabelWithWeight("A"), value: ownResult.componentA.toFixed(2) },
+    { label: componentLabelWithWeight("B"), value: ownResult.componentB.toFixed(2) },
+    { label: componentLabelWithWeight("C"), value: ownResult.componentC.toFixed(2) },
   ];
 
   return (
     <>
-      <p className="ptj-dashboard-cycle-name">Kitaran: {selectedCycle.cycleName}</p>
+      <p className="ptj-dashboard-cycle-name">Sesi Penilaian: {selectedCycle.cycleName}</p>
       <h2 className="ptj-dashboard-name">
         {ownResult.ptjName} <StatusBadge stars={ownResult.star} />
       </h2>

@@ -37,9 +37,9 @@ export default async function PentadbirPage() {
       <h1>Pentadbir</h1>
 
       {!activeCycle ? (
-        <p className="pentadbir-empty-state">Tiada kitaran aktif buat masa ini.</p>
+        <p className="pentadbir-empty-state">Tiada sesi penilaian aktif buat masa ini.</p>
       ) : (
-        <p className="pentadbir-cycle-name">Kitaran aktif: {activeCycle.name}</p>
+        <p className="pentadbir-cycle-name">Sesi Penilaian aktif: {activeCycle.name}</p>
       )}
 
       <dl className="pentadbir-counts">
@@ -59,6 +59,7 @@ export default async function PentadbirPage() {
 
       <nav className="pentadbir-links">
         <Link href="/pentadbir/criteria">Persediaan pengguna &amp; penugasan</Link>
+        <Link href="/pentadbir/peneraju">Akses kriteria Peneraju</Link>
         <Link href="/pentadbir/review">Semakan, kunci &amp; penerbitan</Link>
       </nav>
     </section>

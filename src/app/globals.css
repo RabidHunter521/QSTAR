@@ -433,6 +433,24 @@ button {
   border-bottom: 1px solid #eee;
 }
 
+/* Star-rating colour bands for the "Peratus (%)" cell in the "Kedudukan
+   Penuh" table. Light backgrounds keep the default black text readable. */
+.star-band-5 {
+  background-color: #c6efce;
+}
+.star-band-4 {
+  background-color: #e2efda;
+}
+.star-band-3 {
+  background-color: #fff2cc;
+}
+.star-band-2 {
+  background-color: #fce4d6;
+}
+.star-band-1 {
+  background-color: #ffc7ce;
+}
+
 /* --- PTJ dashboard ---------------------------------------------------- */
 
 .ptj-dashboard-page h1 {

@@ -153,7 +153,7 @@ export async function publishCycleAction(
     const { snapshotId } = await publishCycle({ cycleId, actorUserId: session.qstarUserId });
     await generateCycleOutputs({ snapshotId, actorUserId: session.qstarUserId });
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Gagal menerbitkan kitaran." };
+    return { error: error instanceof Error ? error.message : "Gagal menerbitkan sesi penilaian." };
   }
 
   // Publishing changes what the review page shows (a new snapshot,
@@ -165,5 +165,5 @@ export async function publishCycleAction(
   revalidatePath("/dashboard");
   revalidatePath("/ptj");
 
-  return { success: "Kitaran berjaya diterbitkan." };
+  return { success: "Sesi penilaian berjaya diterbitkan." };
 }

@@ -38,11 +38,11 @@ export default async function PeneratjuPage() {
 
       {!activeCycle ? (
         <p className="peneraju-empty-state">
-          Tiada kitaran aktif buat masa ini. Sila hubungi Pentadbir Sistem Q-STAR.
+          Tiada sesi penilaian aktif buat masa ini. Sila hubungi Pentadbir Sistem Q-STAR.
         </p>
       ) : (
         <>
-          <p className="peneraju-cycle-name">Kitaran aktif: {activeCycle.name}</p>
+          <p className="peneraju-cycle-name">Sesi Penilaian aktif: {activeCycle.name}</p>
           <CriteriaList cycleId={activeCycle.id} criterionIds={session.criterionIds} />
         </>
       )}
@@ -55,7 +55,7 @@ async function CriteriaList({ cycleId, criterionIds }: { cycleId: string; criter
 
   if (criteria.length === 0) {
     return (
-      <p className="peneraju-empty-state">Tiada kriteria ditugaskan kepada anda dalam kitaran ini.</p>
+      <p className="peneraju-empty-state">Tiada kriteria ditugaskan kepada anda dalam sesi penilaian ini.</p>
     );
   }
 

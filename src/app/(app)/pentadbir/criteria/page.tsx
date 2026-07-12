@@ -125,9 +125,9 @@ export default async function PentadbirCriteriaPage() {
         <h2>Penugasan kriteria (Peneraju)</h2>
 
         {!activeCycle ? (
-          <p className="pentadbir-empty-state">Tiada kitaran aktif buat masa ini.</p>
+          <p className="pentadbir-empty-state">Tiada sesi penilaian aktif buat masa ini.</p>
         ) : criteria.length === 0 ? (
-          <p className="pentadbir-empty-state">Tiada kriteria dalam kitaran ini.</p>
+          <p className="pentadbir-empty-state">Tiada kriteria dalam sesi penilaian ini.</p>
         ) : (
           <table className="pentadbir-criteria-table">
             <thead>
@@ -174,7 +174,7 @@ export default async function PentadbirCriteriaPage() {
         <h2>Penugasan PTJ</h2>
 
         {!activeCycle ? (
-          <p className="pentadbir-empty-state">Tiada kitaran aktif buat masa ini.</p>
+          <p className="pentadbir-empty-state">Tiada sesi penilaian aktif buat masa ini.</p>
         ) : (
           <table className="pentadbir-ptj-table">
             <thead>

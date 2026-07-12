@@ -322,6 +322,23 @@ export async function getCriteriaWithAssignmentsForCycle(
   return Array.from(criteriaById.values());
 }
 
+// The set of criterion ids a given Peneraju is currently assigned to
+// within a cycle -- feeds the per-Peneraju criteria access checklist
+// so each checkbox can start pre-checked/unchecked correctly.
+export async function getAssignedCriterionIdsForUserInCycle(
+  cycleId: string,
+  userId: string
+): Promise<string[]> {
+  const rows = await query<{ criterion_id: string }>(
+    `select ca.criterion_id
+     from criterion_assignments ca
+     join criteria c on c.id = ca.criterion_id
+     where c.cycle_id = $1 and ca.user_id = $2`,
+    [cycleId, userId]
+  );
+  return rows.map((row) => row.criterion_id);
+}
+
 export type PtjAssignmentSummary = {
   id: string;
   name: string;

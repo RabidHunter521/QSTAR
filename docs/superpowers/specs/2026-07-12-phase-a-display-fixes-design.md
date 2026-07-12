@@ -33,16 +33,16 @@ decimal places (e.g. `8.234`) is **rejected** with the inline Malay error
 matches the existing validator behaviour (empty, non-numeric, negative,
 over-maximum all return an error string rather than mutating the value).
 
-Rule detail: after the existing numeric/negative/over-max checks pass,
-inspect the fractional part of the trimmed string. If the string has a `.`
-followed by more than 2 digits, return the error. Implementation must count
-the digits in the input string (not `parsed`) so trailing-zero and
-scientific-notation edge cases are handled by the string form the user
-actually typed.
+Rule detail: after the existing numeric/negative/over-max checks pass, the
+rule keys off the **numeric value**, not the written string, so trailing
+zeros are ignored — `8.230` equals `8.23` and is accepted. Reject when the
+value cannot be represented in ≤2 decimals: compare `parsed` to
+`Number(parsed.toFixed(2))` and return the error if they differ beyond a
+small epsilon (`1e-9`).
 
 **Test:** extend `tests/domain/score-validation.test.ts` (or create it) with
-cases: `8.23` → null, `8.2` → null, `8` → null, `8.234` → error, `8.230` →
-error (3 written decimals), `0.005` → error.
+cases: `8.23` → null, `8.2` → null, `8` → null, `8.230` → null (trailing
+zero, equals 8.23), `8.234` → error, `0.005` → error.
 
 ### 2. "Kitaran" → "Sesi Penilaian" (user-facing text only)
 

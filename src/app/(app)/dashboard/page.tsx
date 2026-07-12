@@ -7,6 +7,7 @@ import {
   listPublishedCycles,
 } from "@/lib/db/queries";
 import { computeGlobalDashboardStats } from "@/lib/domain/dashboard";
+import { componentLabel, componentLabelWithWeight } from "@/lib/domain/scoring";
 import { DashboardCards, type DashboardStatCard } from "@/components/dashboard-cards";
 import { StatusBadge } from "@/components/status-badge";
 
@@ -64,7 +65,7 @@ export default async function DashboardPage({
       <h1>Dashboard Keseluruhan UPM</h1>
 
       {publishedCycles.length > 1 && (
-        <nav className="dashboard-cycle-selector" aria-label="Pilih kitaran">
+        <nav className="dashboard-cycle-selector" aria-label="Pilih sesi penilaian">
           {publishedCycles.map((cycle) => (
             <Link
               key={cycle.cycleId}
@@ -79,7 +80,7 @@ export default async function DashboardPage({
 
       {!latestSnapshot ? (
         <p className="dashboard-empty-state">
-          Tiada keputusan rasmi telah diterbitkan lagi bagi kitaran {selectedCycle.cycleName}.
+          Tiada keputusan rasmi telah diterbitkan lagi bagi sesi penilaian {selectedCycle.cycleName}.
         </p>
       ) : (
         <GlobalDashboardBody snapshotId={latestSnapshot.id} />
@@ -122,9 +123,9 @@ async function GlobalDashboardBody({ snapshotId }: { snapshotId: string }) {
           <h2>Ringkasan Komponen (Purata)</h2>
           <DashboardCards
             cards={[
-              { label: "Komponen A (Maks 60)", value: componentSummary.componentA.toFixed(2) },
-              { label: "Komponen B (Maks 30)", value: componentSummary.componentB.toFixed(2) },
-              { label: "Komponen C (Maks 10)", value: componentSummary.componentC.toFixed(2) },
+              { label: componentLabelWithWeight("A"), value: componentSummary.componentA.toFixed(2) },
+              { label: componentLabelWithWeight("B"), value: componentSummary.componentB.toFixed(2) },
+              { label: componentLabelWithWeight("C"), value: componentSummary.componentC.toFixed(2) },
             ]}
           />
         </section>
@@ -149,9 +150,9 @@ async function GlobalDashboardBody({ snapshotId }: { snapshotId: string }) {
             <tr>
               <th>Bil</th>
               <th>Nama PTJ</th>
-              <th>Komponen A</th>
-              <th>Komponen B</th>
-              <th>Komponen C</th>
+              <th>{componentLabel("A")}</th>
+              <th>{componentLabel("B")}</th>
+              <th>{componentLabel("C")}</th>
               <th>Peratus (%)</th>
               <th>Bintang</th>
               <th>Kedudukan</th>
@@ -165,7 +166,7 @@ async function GlobalDashboardBody({ snapshotId }: { snapshotId: string }) {
                 <td>{row.componentA.toFixed(2)}</td>
                 <td>{row.componentB.toFixed(2)}</td>
                 <td>{row.componentC.toFixed(2)}</td>
-                <td>{row.total.toFixed(2)}</td>
+                <td className={`star-band-${row.star}`}>{row.total.toFixed(2)}</td>
                 <td>
                   <StatusBadge stars={row.star} />
                 </td>

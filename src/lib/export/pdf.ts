@@ -68,9 +68,9 @@ export async function generatePtjPdf(
   cursor = drawLine(doc, cursor, "", font, 11);
 
   cursor = drawLine(doc, cursor, "Pecahan komponen", boldFont, 13);
-  cursor = drawLine(doc, cursor, `Komponen A: ${ptj.componentA}`, font, 11);
-  cursor = drawLine(doc, cursor, `Komponen B: ${ptj.componentB}`, font, 11);
-  cursor = drawLine(doc, cursor, `Komponen C: ${ptj.componentC}`, font, 11);
+  cursor = drawLine(doc, cursor, `Pengurusan: ${ptj.componentA}`, font, 11);
+  cursor = drawLine(doc, cursor, `Transformasi: ${ptj.componentB}`, font, 11);
+  cursor = drawLine(doc, cursor, `Pengurusan Pelanggan: ${ptj.componentC}`, font, 11);
   cursor = drawLine(doc, cursor, "", font, 11);
 
   cursor = drawLine(doc, cursor, "Pecahan kriteria", boldFont, 13);

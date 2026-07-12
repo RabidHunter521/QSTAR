@@ -394,6 +394,36 @@ export async function assignCriterion(input: AssignCriterionInput): Promise<void
   });
 }
 
+export type UnassignCriterionInput = { criterionId: string; userId: string; actorUserId: string };
+
+// Revokes a single Peneraju's access to a single criterion (the
+// counterpart to assignCriterion, used by the per-Peneraju criteria
+// access checklist so a criterion unchecked in the UI actually loses
+// its criterion_assignments row rather than only appearing revoked).
+export async function unassignCriterion(input: UnassignCriterionInput): Promise<void> {
+  const criterionRows = await query<{ cycle_id: string }>(
+    `select cycle_id from criteria where id = $1`,
+    [input.criterionId],
+  );
+  const criterion = criterionRows[0];
+  if (!criterion) {
+    throw new Error("Kriteria tidak wujud.");
+  }
+
+  await query(
+    `delete from criterion_assignments where criterion_id = $1 and user_id = $2`,
+    [input.criterionId, input.userId],
+  );
+
+  await recordAuditEvent({
+    cycleId: criterion.cycle_id,
+    criterionId: input.criterionId,
+    actorUserId: input.actorUserId,
+    action: "criterion_unassigned",
+    beforeValue: { criterionId: input.criterionId, userId: input.userId },
+  });
+}
+
 // Assigns a PTJ-role user to view a given PTJ within a cycle.
 export async function assignPtjUser(input: AssignPtjUserInput): Promise<void> {
   await query(

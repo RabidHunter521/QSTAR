@@ -6,6 +6,26 @@ export type CriterionScore = {
   score: number;
 };
 
+const COMPONENT_NAMES: Record<ComponentCode, string> = {
+  A: "Komponen A (Pengurusan)",
+  B: "Komponen B (Transformasi)",
+  C: "Komponen C (Pengurusan Pelanggan)",
+};
+
+const COMPONENT_WEIGHTS: Record<ComponentCode, number> = { A: 60, B: 30, C: 10 };
+
+// Display label for a component, e.g. "Komponen A (Pengurusan)". Used for
+// table column headers where the weight suffix would widen the column.
+export function componentLabel(code: ComponentCode): string {
+  return COMPONENT_NAMES[code];
+}
+
+// Display label with the component's weight, e.g.
+// "Komponen A (Pengurusan) — 60%". Used for summary/detail cards.
+export function componentLabelWithWeight(code: ComponentCode): string {
+  return `${COMPONENT_NAMES[code]} — ${COMPONENT_WEIGHTS[code]}%`;
+}
+
 export type ComponentTotals = {
   componentA: number;
   componentB: number;

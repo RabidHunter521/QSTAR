@@ -78,7 +78,7 @@ export default async function PeneratjuCriterionPage({ params }: PeneratjuCriter
 
       <h1>{criterion.name}</h1>
       <p className="peneraju-criterion-meta">
-        Kitaran: {activeCycle.name} &middot; Status:{" "}
+        Sesi Penilaian: {activeCycle.name} &middot; Status:{" "}
         {STATUS_LABELS[submission.status] ?? submission.status}
       </p>
 

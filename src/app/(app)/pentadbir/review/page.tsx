@@ -72,7 +72,7 @@ export default async function PentadbirReviewPage() {
     return (
       <section className="pentadbir-review-page">
         <h1>Semakan, kunci &amp; penerbitan</h1>
-        <p className="pentadbir-empty-state">Tiada kitaran aktif buat masa ini.</p>
+        <p className="pentadbir-empty-state">Tiada sesi penilaian aktif buat masa ini.</p>
       </section>
     );
   }
@@ -117,7 +117,7 @@ export default async function PentadbirReviewPage() {
   return (
     <section className="pentadbir-review-page">
       <h1>Semakan, kunci &amp; penerbitan</h1>
-      <p className="pentadbir-cycle-name">Kitaran aktif: {activeCycle.name}</p>
+      <p className="pentadbir-cycle-name">Sesi Penilaian aktif: {activeCycle.name}</p>
 
       <section className="pentadbir-section">
         <h2>Status kriteria</h2>

@@ -31,5 +31,12 @@ export function validateScoreValue(rawValue: string, maxScore: number): string |
     return `Tidak boleh melebihi markah maksimum (${maxScore}).`;
   }
 
+  // Max 2 decimal places, by numeric value: trailing zeros are ignored
+  // (8.230 equals 8.23 and is accepted); only values that genuinely need
+  // more than 2 decimals (8.234, 0.005) are rejected.
+  if (Math.abs(parsed - Number(parsed.toFixed(2))) > 1e-9) {
+    return "Maksimum 2 tempat perpuluhan.";
+  }
+
   return null;
 }

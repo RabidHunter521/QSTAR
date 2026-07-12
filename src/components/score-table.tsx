@@ -25,17 +25,19 @@ export function ScoreTable({ ptjs, maxScore, values, onChange }: ScoreTableProps
     <table className="score-table">
       <thead>
         <tr>
+          <th>#</th>
           <th>PTJ</th>
           <th>Markah (maks. {maxScore})</th>
         </tr>
       </thead>
       <tbody>
-        {ptjs.map((ptj) => {
+        {ptjs.map((ptj, index) => {
           const rawValue = values[ptj.id] ?? "";
           const error = validateScoreValue(rawValue, maxScore);
 
           return (
             <tr key={ptj.id}>
+              <td>{index + 1}</td>
               <td>
                 <label htmlFor={`score-${ptj.id}`}>{ptj.name}</label>
               </td>
