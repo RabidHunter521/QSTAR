@@ -34,12 +34,26 @@ const STATUS_LABELS: Record<string, string> = {
   locked: "Dikunci",
 };
 
-// Criteria whose scores/evidence are worth showing for review -- a
-// 'draft'/'returned' criterion still belongs to the Peneraju and has
-// nothing yet for Pentadbir to act on; 'locked' has already been
-// decided. Matches the same status gate commands.ts's
-// returnCriterion/approveCriterion/adminEditScore enforce server-side.
-const REVIEWABLE_STATUSES = new Set(["submitted", "approved"]);
+// Criteria whose scores/evidence are worth showing on this page -- a
+// 'draft' criterion still belongs to the Peneraju and has nothing yet
+// for Pentadbir to act on; 'locked' has already been decided.
+//
+// 'returned' is included here even though returnCriterion/
+// approveCriterion/adminEditScore's own server-side status gates never
+// accept a 'returned' criterion (only 'submitted'/'approved') -- fix
+// round 1, found live: returnCriterionAction's revalidatePath makes this
+// very same list re-filter in the SAME transition that shows its
+// success message. With 'returned' excluded, the just-returned
+// criterion's whole <section> (including the ActionForm holding
+// "Kriteria berjaya dipulangkan.") unmounted before a user could ever
+// see it -- confirmed via e2e: the DOM snapshot at the moment of
+// failure showed the criterion already relabelled "Dipulangkan" with no
+// success message anywhere on the page. Keeping the section mounted
+// after a return fixes that, at the cost of the admin-edit-score form
+// remaining visible for a 'returned' criterion too -- guarded
+// separately below so it doesn't invite an edit attempt the server
+// would just reject anyway.
+const REVIEWABLE_STATUSES = new Set(["submitted", "approved", "returned"]);
 
 export default async function PentadbirReviewPage() {
   const session = await getQstarSession();
@@ -177,53 +191,70 @@ export default async function PentadbirReviewPage() {
             </table>
 
             <div className="pentadbir-review-actions">
-              {criterion.status === "submitted" && (
-                <ActionForm action={returnCriterionAction.bind(null, activeCycle.id, criterion.id)}>
+              {/* Fix round 2 (found live, same root cause as the
+                  REVIEWABLE_STATUSES fix above): these two ActionForms
+                  must stay MOUNTED regardless of criterion.status, not
+                  just their containing section. returnCriterionAction/
+                  approveCriterionAction's own success message lives in
+                  THIS component's local useActionState -- if the whole
+                  ActionForm is conditionally rendered on
+                  `status === "submitted"`, then the very submission that
+                  flips the status away from "submitted" also unmounts
+                  the component holding its own "Kriteria berjaya
+                  dipulangkan."/"...diluluskan." confirmation, in the
+                  same transition, before a user can see it. Only the
+                  interactive controls inside are conditional now; the
+                  ActionForm (and its feedback area) is always present
+                  for every criterion this page shows. */}
+              <ActionForm action={returnCriterionAction.bind(null, activeCycle.id, criterion.id)}>
+                {criterion.status === "submitted" && (
+                  <>
+                    <label>
+                      Sebab pemulangan
+                      <input type="text" name="reason" required />
+                    </label>
+                    <button type="submit">Pulangkan</button>
+                  </>
+                )}
+              </ActionForm>
+
+              <ActionForm action={approveCriterionAction.bind(null, activeCycle.id, criterion.id)}>
+                {criterion.status === "submitted" && <button type="submit">Luluskan</button>}
+              </ActionForm>
+
+              {(criterion.status === "submitted" || criterion.status === "approved") && (
+                <ActionForm action={adminEditScoreAction.bind(null, activeCycle.id, criterion.id)}>
                   <label>
-                    Sebab pemulangan
+                    PTJ
+                    <select name="ptjId" defaultValue="" required>
+                      <option value="" disabled>
+                        Pilih PTJ
+                      </option>
+                      {ptjs.map((ptj) => (
+                        <option key={ptj.id} value={ptj.id}>
+                          {ptj.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Markah baharu
+                    <input
+                      type="number"
+                      name="newScore"
+                      step="0.01"
+                      min="0"
+                      max={criterion.maxScore}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Sebab
                     <input type="text" name="reason" required />
                   </label>
-                  <button type="submit">Pulangkan</button>
+                  <button type="submit">Sunting markah</button>
                 </ActionForm>
               )}
-
-              {criterion.status === "submitted" && (
-                <ActionForm action={approveCriterionAction.bind(null, activeCycle.id, criterion.id)}>
-                  <button type="submit">Luluskan</button>
-                </ActionForm>
-              )}
-
-              <ActionForm action={adminEditScoreAction.bind(null, activeCycle.id, criterion.id)}>
-                <label>
-                  PTJ
-                  <select name="ptjId" defaultValue="" required>
-                    <option value="" disabled>
-                      Pilih PTJ
-                    </option>
-                    {ptjs.map((ptj) => (
-                      <option key={ptj.id} value={ptj.id}>
-                        {ptj.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Markah baharu
-                  <input
-                    type="number"
-                    name="newScore"
-                    step="0.01"
-                    min="0"
-                    max={criterion.maxScore}
-                    required
-                  />
-                </label>
-                <label>
-                  Sebab
-                  <input type="text" name="reason" required />
-                </label>
-                <button type="submit">Sunting markah</button>
-              </ActionForm>
             </div>
           </section>
         ))
