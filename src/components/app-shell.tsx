@@ -26,8 +26,7 @@ export function AppShell({ session, children }: { session: QstarSession; childre
     <div className="app-shell">
       <header className="app-shell-header">
         <div className="app-shell-brand">
-          <Image src="/logo.png" alt="Logo UPM" width={48} height={48} priority className="app-shell-logo" />
-          <span className="app-shell-title">Sistem Q-STAR UPM</span>
+          <Image src="/logo.png" alt="Logo UPM" width={192} height={49} priority className="app-shell-logo" />
         </div>
 
         <nav className="app-shell-nav" aria-label="Menu utama">

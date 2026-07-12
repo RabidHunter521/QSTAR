@@ -35,7 +35,7 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-brand">
-        <Image src="/logo.png" alt="Logo UPM" width={72} height={72} priority className="auth-logo" />
+        <Image src="/logo.png" alt="Logo UPM" width={192} height={49} priority className="auth-logo" />
       </div>
 
       <div className="auth-card">

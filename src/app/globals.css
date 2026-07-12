@@ -30,11 +30,15 @@ button {
   min-height: 100%;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   background-color: #f4f5f7;
 }
 
 .auth-brand {
-  padding: 24px 32px 0;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
 }
 
 .auth-logo {
@@ -42,7 +46,6 @@ button {
 }
 
 .auth-card {
-  margin: auto;
   width: 100%;
   max-width: 380px;
   padding: 32px;
@@ -128,11 +131,6 @@ button {
 
 .app-shell-logo {
   object-fit: contain;
-}
-
-.app-shell-title {
-  font-weight: 700;
-  font-size: 1rem;
 }
 
 .app-shell-nav {

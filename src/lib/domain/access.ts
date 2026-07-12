@@ -7,9 +7,7 @@ export type AllowedModule = {
 };
 
 export function getAllowedModules(session: QstarSession): AllowedModule[] {
-  const modules: AllowedModule[] = [
-    { key: "dashboard", label: "Dashboard Keseluruhan UPM", href: "/dashboard" },
-  ];
+  const modules: AllowedModule[] = [];
 
   if (session.roles.includes("pentadbir")) {
     modules.push({ key: "pentadbir", label: "Pentadbir", href: "/pentadbir" });
@@ -20,6 +18,8 @@ export function getAllowedModules(session: QstarSession): AllowedModule[] {
   if (session.roles.includes("ptj")) {
     modules.push({ key: "ptj", label: "PTJ", href: "/ptj" });
   }
+
+  modules.push({ key: "dashboard", label: "Dashboard Keseluruhan UPM", href: "/dashboard" });
 
   return modules;
 }
