@@ -31,12 +31,6 @@ if (!PENTADBIR_PASSWORD) {
   );
 }
 
-// Pre-existing accounts from the controller's own manual live-browser
-// verification pass (see task-12 briefing) -- reused here rather than
-// re-created, since they already exist in this live database.
-const PTJ_TEST_EMAIL = "ptj.test@upm.edu.my";
-const PTJ_TEST_PASSWORD = "ujianptj12345";
-
 // A1 already carries hand-entered draft scores from the controller's
 // manual QA pass; this suite's beforeAll wipes ALL 14 criteria back to
 // a blank slate anyway (see below) so any of the 14 would do, but A2 is
@@ -158,6 +152,12 @@ test.describe.serial(
     let ptjs: TestPtj[];
     let penerajuEmail: string;
     const penerajuPassword = "UjianE2EPeneraju#123";
+    // The PTJ dashboard account is provisioned by the suite itself (via
+    // the Pentadbir create-user UI, fresh per run with a unique email),
+    // NOT assumed to pre-exist -- so `npm run seed:qstar` on a clean DB
+    // followed by `npm run test:e2e` passes with no manual precondition.
+    let ptjEmail: string;
+    const ptjPassword = "UjianE2EPtj#123";
     let evidenceFilePath: string;
 
     // Runs once before every test in this describe.serial block --
@@ -176,6 +176,7 @@ test.describe.serial(
       criterion = await getCriterionByCode(cycleId, TEST_CRITERION_CODE);
       ptjs = await getAllActivePtjs();
       penerajuEmail = uniqueEmail("e2e-peneraju");
+      ptjEmail = uniqueEmail("e2e-ptj");
       evidenceFilePath = createTempEvidenceFile();
 
       await resetPublications(cycleId);
@@ -312,15 +313,27 @@ test.describe.serial(
 
       const ownPtj = ptjs[0]!;
       const otherPtj = ptjs[1]!;
-      const ptjTestUserId = await getUserIdByEmail(PTJ_TEST_EMAIL);
 
-      // Assign the existing PTJ test account to one specific PTJ so its
-      // dashboard has an "own result" to show (idempotent: on conflict
-      // do nothing in assignPtjUser).
+      // Provision the PTJ dashboard account ourselves through the
+      // Pentadbir create-user UI (fresh unique email per run) rather than
+      // depending on any manually-created account -- this is what makes a
+      // clean-seed `npm run test:e2e` pass with no manual precondition.
+      // Then assign it to one specific PTJ so its dashboard has an "own
+      // result" to show.
       await login(page, PENTADBIR_EMAIL, PENTADBIR_PASSWORD!);
       await page.goto("/pentadbir/criteria");
+
+      await page.getByLabel("Emel (@upm.edu.my)").fill(ptjEmail);
+      await page.getByLabel("Nama penuh").fill("E2E PTJ Ujian");
+      await page.getByLabel("Kata laluan sementara").fill(ptjPassword);
+      await page.getByLabel("Peranan awal").selectOption("ptj");
+      await page.getByRole("button", { name: "Cipta pengguna" }).click();
+      await expect(page.getByText("Pengguna berjaya dicipta.")).toBeVisible();
+
+      const ptjUserId = await getUserIdByEmail(ptjEmail);
+
       const ptjRow = page.locator("tr", { hasText: ownPtj.name });
-      await ptjRow.getByRole("combobox").selectOption({ value: ptjTestUserId });
+      await ptjRow.getByRole("combobox").selectOption({ value: ptjUserId });
       await ptjRow.getByRole("button", { name: "Tugaskan" }).click();
       await expect(page.getByText("Pengguna PTJ berjaya ditugaskan.")).toBeVisible();
       await logout(page);
@@ -336,7 +349,7 @@ test.describe.serial(
       await logout(page);
 
       // PTJ dashboard: own detail + name/rank-only benchmarking list.
-      await login(page, PTJ_TEST_EMAIL, PTJ_TEST_PASSWORD);
+      await login(page, ptjEmail, ptjPassword);
       await page.goto("/ptj");
       // Scoped to the page's own-result heading, not a plain text match:
       // the benchmarking list below also renders every PTJ's name
