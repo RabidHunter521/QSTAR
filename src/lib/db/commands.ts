@@ -638,16 +638,30 @@ export async function publishCycle(
   input: PublishCycleInput,
 ): Promise<{ snapshotId: string; snapshotNumber: number }> {
   return withTransaction(async (tx) => {
-    // 1. Gate: build CyclePublicationState from criterion_submissions.
-    const subs = await tx.query<{ criterion_id: string; status: string }>(
-      `select criterion_id, status from criterion_submissions where cycle_id = $1`,
+    // 1. Gate: build CyclePublicationState from EVERY criterion in the
+    // cycle, left-joined against criterion_submissions and defaulting a
+    // missing row to 'draft' (the schema's own column default). A fresh
+    // cycle's criteria have no criterion_submissions row at all until a
+    // Peneraju's first saveCriterionDraft call creates one -- selecting
+    // only from criterion_submissions (as this query originally did)
+    // silently sees zero criteria in that state and reports "this cycle
+    // has no criteria to publish" instead of "these 14 criteria are
+    // still draft", which is a materially different and misleading
+    // rejection reason. Caught live: a freshly seeded cycle with 14
+    // criteria and zero criterion_submissions rows produced exactly this
+    // wrong message before this fix.
+    const subs = await tx.query<{ criterion_id: string; status: string | null }>(
+      `select c.id as criterion_id, cs.status
+       from criteria c
+       left join criterion_submissions cs on cs.cycle_id = c.cycle_id and cs.criterion_id = c.id
+       where c.cycle_id = $1`,
       [input.cycleId],
     );
     const decision = canPublishCycle({
       cycleId: input.cycleId,
       criteria: subs.map((s) => ({
         criterionId: s.criterion_id,
-        status: s.status as CriterionPublicationStatus,
+        status: (s.status ?? "draft") as CriterionPublicationStatus,
       })),
     });
     if (!decision.canPublish) {
