@@ -138,6 +138,7 @@ export async function getAssignedCriteriaForCycle(
      from criteria c
      left join criterion_submissions cs on cs.cycle_id = c.cycle_id and cs.criterion_id = c.id
      where c.cycle_id = $1 and c.id = any($2::uuid[])
+       and c.is_active = true and c.deleted_at is null
      order by c.sort_order, c.name`,
     [cycleId, criterionIds]
   );
@@ -162,7 +163,8 @@ export async function getCriterionDetail(
   criterionId: string
 ): Promise<CriterionDetail | null> {
   const rows = await query<{ id: string; code: string; name: string; max_score: string }>(
-    `select id, code, name, max_score from criteria where cycle_id = $1 and id = $2 limit 1`,
+    `select id, code, name, max_score from criteria
+     where cycle_id = $1 and id = $2 and is_active = true and deleted_at is null limit 1`,
     [cycleId, criterionId]
   );
 
@@ -280,13 +282,19 @@ export type CriterionAssignmentSummary = {
   id: string;
   code: string;
   name: string;
+  componentCode: "A" | "B" | "C";
+  maxScore: number;
+  penerajuCode: string | null;
+  isActive: boolean;
   assignedUsers: { id: string; fullName: string }[];
 };
 
-// All criteria in the given cycle, each with its current Peneraju
-// assignment(s) (criterion_assignments allows more than one Peneraju
-// per criterion). A criterion with no assignment yet still appears,
-// with an empty assignedUsers array.
+// All non-deleted criteria in the given cycle (active AND draft -- the
+// Pentadbir "Set Kriteria dan Peneraju" page needs to manage both), each
+// with its current Peneraju assignment(s) (criterion_assignments allows
+// more than one Peneraju per criterion). A criterion with no assignment
+// yet still appears, with an empty assignedUsers array. A soft-deleted
+// criterion (deleted_at is not null) is excluded from every read.
 export async function getCriteriaWithAssignmentsForCycle(
   cycleId: string
 ): Promise<CriterionAssignmentSummary[]> {
@@ -294,15 +302,20 @@ export async function getCriteriaWithAssignmentsForCycle(
     id: string;
     code: string;
     name: string;
+    component_code: string;
+    max_score: string;
+    peneraju_code: string | null;
+    is_active: boolean;
     assigned_user_id: string | null;
     assigned_user_name: string | null;
   }>(
-    `select c.id, c.code, c.name, u.id as assigned_user_id, u.full_name as assigned_user_name
+    `select c.id, c.code, c.name, c.component_code, c.max_score, c.peneraju_code, c.is_active,
+            u.id as assigned_user_id, u.full_name as assigned_user_name
      from criteria c
      left join criterion_assignments ca on ca.criterion_id = c.id
      left join qstar_users u on u.id = ca.user_id
-     where c.cycle_id = $1
-     order by c.sort_order, c.name`,
+     where c.cycle_id = $1 and c.deleted_at is null
+     order by c.component_code, c.sort_order, c.name`,
     [cycleId]
   );
 
@@ -311,7 +324,16 @@ export async function getCriteriaWithAssignmentsForCycle(
   for (const row of rows) {
     let criterion = criteriaById.get(row.id);
     if (!criterion) {
-      criterion = { id: row.id, code: row.code, name: row.name, assignedUsers: [] };
+      criterion = {
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        componentCode: row.component_code as "A" | "B" | "C",
+        maxScore: Number(row.max_score),
+        penerajuCode: row.peneraju_code,
+        isActive: row.is_active,
+        assignedUsers: [],
+      };
       criteriaById.set(row.id, criterion);
     }
     if (row.assigned_user_id && row.assigned_user_name) {
@@ -333,7 +355,7 @@ export async function getAssignedCriterionIdsForUserInCycle(
     `select ca.criterion_id
      from criterion_assignments ca
      join criteria c on c.id = ca.criterion_id
-     where c.cycle_id = $1 and ca.user_id = $2`,
+     where c.cycle_id = $1 and ca.user_id = $2 and c.deleted_at is null`,
     [cycleId, userId]
   );
   return rows.map((row) => row.criterion_id);
@@ -415,7 +437,7 @@ export async function getCriteriaWithStatusForCycle(
     `select c.id, c.code, c.name, c.component_code, c.max_score, cs.status, cs.returned_reason
      from criteria c
      left join criterion_submissions cs on cs.cycle_id = c.cycle_id and cs.criterion_id = c.id
-     where c.cycle_id = $1
+     where c.cycle_id = $1 and c.is_active = true and c.deleted_at is null
      order by c.sort_order, c.code`,
     [cycleId]
   );
@@ -906,8 +928,12 @@ export type StructureCriterion = {
   description: string | null;
   maxScore: number;
   sortOrder: number;
+  penerajuCode: string | null;
+  isActive: boolean;
 };
 
+// Non-deleted criteria (active AND draft) for the Pentadbir structure/access
+// pages. A soft-deleted criterion is excluded from every read.
 export async function getCriteriaForStructure(cycleId: string): Promise<StructureCriterion[]> {
   const rows = await query<{
     id: string;
@@ -917,9 +943,12 @@ export async function getCriteriaForStructure(cycleId: string): Promise<Structur
     description: string | null;
     max_score: string;
     sort_order: number;
+    peneraju_code: string | null;
+    is_active: boolean;
   }>(
-    `select id, component_code, code, name, description, max_score, sort_order
-     from criteria where cycle_id = $1 order by component_code, sort_order, code`,
+    `select id, component_code, code, name, description, max_score, sort_order, peneraju_code, is_active
+     from criteria where cycle_id = $1 and deleted_at is null
+     order by component_code, sort_order, code`,
     [cycleId]
   );
   return rows.map((row) => ({
@@ -930,6 +959,8 @@ export async function getCriteriaForStructure(cycleId: string): Promise<Structur
     description: row.description,
     maxScore: Number(row.max_score),
     sortOrder: row.sort_order,
+    penerajuCode: row.peneraju_code,
+    isActive: row.is_active,
   }));
 }
 

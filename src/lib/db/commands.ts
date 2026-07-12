@@ -681,11 +681,15 @@ export async function publishCycle(
     // rejection reason. Caught live: a freshly seeded cycle with 14
     // criteria and zero criterion_submissions rows produced exactly this
     // wrong message before this fix.
+    // Only active, non-deleted criteria participate in publish (Phase C1
+    // Draft->Activate gate): a still-drafting or soft-deleted criterion has
+    // no Peneraju-visible submission workflow, so it must never block
+    // publish or be scored into the snapshot.
     const subs = await tx.query<{ criterion_id: string; status: string | null }>(
       `select c.id as criterion_id, cs.status
        from criteria c
        left join criterion_submissions cs on cs.cycle_id = c.cycle_id and cs.criterion_id = c.id
-       where c.cycle_id = $1`,
+       where c.cycle_id = $1 and c.is_active = true and c.deleted_at is null`,
       [input.cycleId],
     );
     const decision = canPublishCycle({
@@ -704,7 +708,8 @@ export async function publishCycle(
       `select id, name from ptjs where is_active order by display_order, name`,
     );
     const criteria = await tx.query<{ id: string; component_code: string; max_score: string }>(
-      `select id, component_code, max_score from criteria where cycle_id = $1`,
+      `select id, component_code, max_score from criteria
+       where cycle_id = $1 and is_active = true and deleted_at is null`,
       [input.cycleId],
     );
     const scores = await tx.query<{ ptj_id: string; criterion_id: string; raw_score: string }>(
