@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/queries";
 import { buildFormatSheet, type FormatColumn } from "@/lib/export/format-sheet";
 import { createSupabasePublishedFileStorage } from "@/lib/storage/supabase-published-file-storage";
+import { StatusChip } from "@/components/status-chip";
 import { ActionForm } from "./action-form";
 import { approveAllAction, publishCycleAction } from "./actions";
 
@@ -94,6 +95,9 @@ export default async function PentadbirKelulusanPage() {
     return counts;
   }, {});
 
+  const approvedCount = (statusCounts["approved"] ?? 0) + (statusCounts["locked"] ?? 0);
+  const totalCriteria = criteria.length;
+
   // FORMAT display + download links come from the latest published
   // snapshot (the same source the official Excel is generated from), so
   // what the Pentadbir sees on screen matches the file exactly. Empty
@@ -135,18 +139,43 @@ export default async function PentadbirKelulusanPage() {
         <dl className="pentadbir-counts">
           {(["draft", "submitted", "approved", "locked"] as const).map((status) => (
             <div key={status}>
-              <dt>{STATUS_LABELS[status]}</dt>
+              <dt>
+                <StatusChip status={status}>{STATUS_LABELS[status]}</StatusChip>
+              </dt>
               <dd>{statusCounts[status] ?? 0}</dd>
             </div>
           ))}
         </dl>
+
+        <p className="kelulusan-progress-label">
+          {approvedCount} / {totalCriteria} kriteria diluluskan
+        </p>
+        <div
+          className="progress"
+          role="progressbar"
+          aria-valuenow={approvedCount}
+          aria-valuemin={0}
+          aria-valuemax={totalCriteria}
+        >
+          <span
+            className="progress-fill"
+            style={{ width: totalCriteria > 0 ? `${(approvedCount / totalCriteria) * 100}%` : "0%" }}
+          />
+        </div>
+        {approvedCount < totalCriteria && (
+          <p className="kelulusan-progress-hint">
+            Penerbitan hanya boleh dilakukan selepas semua kriteria diluluskan.
+          </p>
+        )}
       </section>
 
       <section className="pentadbir-section">
         <h2>Luluskan Semua</h2>
         <p>Meluluskan semua kriteria berstatus &quot;Dihantar&quot; sekali gus.</p>
         <ActionForm action={approveAllAction.bind(null, activeCycle.id)}>
-          <button type="submit">Luluskan Semua</button>
+          <button type="submit" className="btn btn-primary">
+            Luluskan Semua
+          </button>
         </ActionForm>
       </section>
 
@@ -157,7 +186,9 @@ export default async function PentadbirKelulusanPage() {
           dahulu.
         </p>
         <ActionForm action={publishCycleAction.bind(null, activeCycle.id)}>
-          <button type="submit">Terbitkan</button>
+          <button type="submit" className="btn btn-primary">
+            Terbitkan
+          </button>
         </ActionForm>
       </section>
 
