@@ -133,7 +133,7 @@ export default async function PentadbirKelulusanPage() {
       <section className="pentadbir-section">
         <h2>Status kriteria</h2>
         <dl className="pentadbir-counts">
-          {(["submitted", "approved", "locked"] as const).map((status) => (
+          {(["draft", "submitted", "approved", "locked"] as const).map((status) => (
             <div key={status}>
               <dt>{STATUS_LABELS[status]}</dt>
               <dd>{statusCounts[status] ?? 0}</dd>
