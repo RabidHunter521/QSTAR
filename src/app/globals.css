@@ -769,6 +769,36 @@ button {
   background-color: #ffc7ce;
 }
 
+.ranking-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  color: var(--c-muted);
+}
+
+.ranking-search input {
+  border: none;
+  outline: none;
+  font: inherit;
+  min-width: 220px;
+  background: transparent;
+}
+
+.ranking-top-1 td:first-child,
+.ranking-top-2 td:first-child,
+.ranking-top-3 td:first-child {
+  font-weight: 700;
+}
+
+.ranking-top-1 { box-shadow: inset 3px 0 0 var(--c-gold); }
+.ranking-top-2 { box-shadow: inset 3px 0 0 #9aa5b1; }
+.ranking-top-3 { box-shadow: inset 3px 0 0 #b08d57; }
+
 /* Pentadbir "Set Kriteria dan Peneraju" component-total validity signal. */
 .pentadbir-validity-ok {
   color: #2e7d32;

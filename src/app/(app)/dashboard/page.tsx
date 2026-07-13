@@ -12,6 +12,7 @@ import { componentLabel, componentLabelWithWeight } from "@/lib/domain/scoring";
 import { DashboardCards, type DashboardStatCard } from "@/components/dashboard-cards";
 import { StatusBadge } from "@/components/status-badge";
 import { StarDistributionChart } from "@/components/star-distribution-chart";
+import { RankingTable } from "@/components/ranking-table";
 
 // Dashboard Keseluruhan UPM (global dashboard, PRD 8.5). Open to every
 // authenticated @upm.edu.my user -- the (app)/layout.tsx already
@@ -152,36 +153,19 @@ async function GlobalDashboardBody({ snapshotId }: { snapshotId: string }) {
 
       <section className="dashboard-section">
         <h2>Kedudukan Penuh</h2>
-        <table className="dashboard-ranking-table">
-          <thead>
-            <tr>
-              <th>Bil</th>
-              <th>Nama PTJ</th>
-              <th>{componentLabel("A")}</th>
-              <th>{componentLabel("B")}</th>
-              <th>{componentLabel("C")}</th>
-              <th>Peratus (%)</th>
-              <th>Bintang</th>
-              <th>Kedudukan</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ranking.map((row, index) => (
-              <tr key={row.ptjId}>
-                <td>{index + 1}</td>
-                <td>{row.ptjName}</td>
-                <td>{row.componentA.toFixed(2)}</td>
-                <td>{row.componentB.toFixed(2)}</td>
-                <td>{row.componentC.toFixed(2)}</td>
-                <td className={`star-band-${row.star}`}>{row.total.toFixed(2)}</td>
-                <td>
-                  <StatusBadge stars={row.star} />
-                </td>
-                <td>{row.rank}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <RankingTable
+          rows={ranking.map((row) => ({
+            ptjId: row.ptjId,
+            ptjName: row.ptjName,
+            componentA: row.componentA,
+            componentB: row.componentB,
+            componentC: row.componentC,
+            total: row.total,
+            star: row.star,
+            rank: row.rank,
+          }))}
+          componentLabels={{ a: componentLabel("A"), b: componentLabel("B"), c: componentLabel("C") }}
+        />
       </section>
 
       <section className="dashboard-section">
