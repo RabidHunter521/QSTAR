@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Building2, Percent, TrendingUp, TrendingDown } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import {
@@ -96,10 +97,10 @@ async function GlobalDashboardBody({ snapshotId }: { snapshotId: string }) {
   );
 
   const cards: DashboardStatCard[] = [
-    { label: "Jumlah PTJ Dinilai", value: String(stats.ptjCount) },
-    { label: "Purata %", value: stats.averageScore.toFixed(2) },
-    { label: "Tertinggi %", value: stats.highest ? stats.highest.score.toFixed(2) : "-" },
-    { label: "Terendah %", value: stats.lowest ? stats.lowest.score.toFixed(2) : "-" },
+    { label: "Jumlah PTJ Dinilai", value: String(stats.ptjCount), icon: Building2 },
+    { label: "Purata %", value: stats.averageScore.toFixed(2), icon: Percent },
+    { label: "Tertinggi %", value: stats.highest ? stats.highest.score.toFixed(2) : "-", icon: TrendingUp },
+    { label: "Terendah %", value: stats.lowest ? stats.lowest.score.toFixed(2) : "-", icon: TrendingDown },
   ];
 
   // Simple display-only averages (not a scoring rule, not reimplementing
@@ -123,9 +124,21 @@ async function GlobalDashboardBody({ snapshotId }: { snapshotId: string }) {
           <h2>Ringkasan Komponen (Purata)</h2>
           <DashboardCards
             cards={[
-              { label: componentLabelWithWeight("A"), value: componentSummary.componentA.toFixed(2) },
-              { label: componentLabelWithWeight("B"), value: componentSummary.componentB.toFixed(2) },
-              { label: componentLabelWithWeight("C"), value: componentSummary.componentC.toFixed(2) },
+              {
+                label: componentLabelWithWeight("A"),
+                value: componentSummary.componentA.toFixed(2),
+                progress: { value: componentSummary.componentA, max: 60 },
+              },
+              {
+                label: componentLabelWithWeight("B"),
+                value: componentSummary.componentB.toFixed(2),
+                progress: { value: componentSummary.componentB, max: 30 },
+              },
+              {
+                label: componentLabelWithWeight("C"),
+                value: componentSummary.componentC.toFixed(2),
+                progress: { value: componentSummary.componentC, max: 10 },
+              },
             ]}
           />
         </section>
