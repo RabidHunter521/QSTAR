@@ -18,8 +18,7 @@ import {
 // Pentadbir Semakan page (Phase C3, item 7c): the review half carved out
 // of the old /pentadbir/review page -- status table, per-criterion
 // scores/evidence, and the Pulangkan / Perakukan / Sunting markah
-// actions. Publishing (Penerbitan) stays on /pentadbir/review until C4
-// replaces it with /pentadbir/kelulusan.
+// actions. Publishing (Penerbitan) lives on /pentadbir/kelulusan (C4).
 //
 // Per Task 6's resolution #4 (PRD 8.1: "menyembunyikan item menu sahaja
 // tidak mencukupi" -- hiding a menu item alone is not enough), this page
@@ -42,7 +41,7 @@ const STATUS_LABELS: Record<string, string> = {
 // just-returned criterion's <section> -- including the ActionForm
 // holding its "Kriteria berjaya dipulangkan." success message -- stays
 // mounted through the revalidate that fires in the same transition. Same
-// reasoning the old /review page documents at length.
+// reasoning the pre-split review page documented at length.
 const REVIEWABLE_STATUSES = new Set(["submitted", "approved", "returned"]);
 
 function formatSubmittedAt(submittedAt: string | null): string {
@@ -92,8 +91,7 @@ export default async function PentadbirSemakanPage() {
       // Item 7c: number the 71 PTJ rows 1-71 sorted alphabetically by
       // PTJ name (ms-MY), matching the PRD ranking tie-break "nama PTJ
       // secara abjad menaik". Sorted in the component so the shared
-      // getCriterionScoresWithPtjNames query (also used by /review) is
-      // left untouched.
+      // shared getCriterionScoresWithPtjNames query is left untouched.
       const sortedScores = [...scores].sort((a, b) => a.ptjName.localeCompare(b.ptjName, "ms-MY"));
       return { criterion, scores: sortedScores, evidence, evidenceUrl };
     }),
@@ -188,7 +186,7 @@ export default async function PentadbirSemakanPage() {
                   the very submission that flips the status away from
                   "submitted" would also unmount the component holding its
                   own confirmation, in the same transition, before a user
-                  could see it. Same fix the old /review page documents. */}
+                  could see it. Same fix the pre-split review page used. */}
               <ActionForm action={returnCriterionAction.bind(null, activeCycle.id, criterion.id)}>
                 {criterion.status === "submitted" && (
                   <>

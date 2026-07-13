@@ -17,9 +17,9 @@ function buildFixture(): PublishedSnapshotView {
     snapshotNumber: 1,
     cycleName: "2025/2026",
     criteriaColumns: [
-      { criterionId: "a1", criterionCode: "A1", componentCode: "A" },
-      { criterionId: "b1", criterionCode: "B1", componentCode: "B" },
-      { criterionId: "b2", criterionCode: "B2", componentCode: "B" },
+      { criterionId: "a1", criterionCode: "A1", criterionName: "Kriteria A1", componentCode: "A", penerajuCode: null },
+      { criterionId: "b1", criterionCode: "B1", criterionName: "Kriteria B1", componentCode: "B", penerajuCode: null },
+      { criterionId: "b2", criterionCode: "B2", criterionName: "Kriteria B2", componentCode: "B", penerajuCode: null },
     ],
     ptjRows: [
       {

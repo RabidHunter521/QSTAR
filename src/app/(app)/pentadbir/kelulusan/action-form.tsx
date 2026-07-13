@@ -1,22 +1,21 @@
 "use client";
 
-// Generic client wrapper for this page's per-criterion Server Actions
-// (returnCriterionAction, approveCriterionAction, adminEditScoreAction,
-// publishCycleAction), wiring any of them via useActionState -- same
-// pattern as ../criteria/action-form.tsx: a plain <form action={boundFn}>
-// would return void and let any thrown error crash to Next.js's default
-// error boundary instead of showing a Malay-language message next to
-// the control that triggered it.
+// Generic client wrapper for this page's Server Actions (approveAllAction,
+// publishCycleAction), wiring either via useActionState -- same pattern as
+// ../semakan/action-form.tsx: a plain <form action={boundFn}> would return
+// void and let any thrown error crash to Next.js's default error boundary
+// instead of showing a Bahasa-Melayu message next to the button that
+// triggered it.
 
 import { useActionState, type ReactNode } from "react";
-import type { ReviewActionState } from "./actions";
+import type { KelulusanActionState } from "./actions";
 
-const initialActionState: ReviewActionState = {};
+const initialActionState: KelulusanActionState = {};
 
 type BoundAction = (
-  state: ReviewActionState,
+  state: KelulusanActionState,
   formData: FormData
-) => Promise<ReviewActionState>;
+) => Promise<KelulusanActionState>;
 
 type ActionFormProps = {
   action: BoundAction;

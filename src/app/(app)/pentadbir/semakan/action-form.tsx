@@ -2,8 +2,8 @@
 
 // Generic client wrapper for this page's per-criterion Server Actions
 // (returnCriterionAction, perakukanCriterionAction, adminEditScoreAction),
-// wiring any of them via useActionState -- same pattern as
-// ../review/action-form.tsx: a plain <form action={boundFn}> would return
+// wiring any of them via useActionState -- same pattern as the sibling
+// ../kelulusan/action-form.tsx: a plain <form action={boundFn}> would return
 // void and let any thrown error crash to Next.js's default error boundary
 // instead of showing a Bahasa-Melayu message next to the control that
 // triggered it.

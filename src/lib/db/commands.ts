@@ -604,6 +604,49 @@ export async function approveCriterion(input: ApproveCriterionInput): Promise<vo
   });
 }
 
+export type ApproveAllSubmittedCriteriaInput = { cycleId: string; actorUserId: string };
+
+// C4's "Luluskan Semua": bulk-approves every criterion currently
+// 'submitted' in the cycle, applying the same submitted -> approved
+// transition + 'criterion_approved' audit event approveCriterion uses,
+// one per criterion. Runs in a single transaction so either every
+// eligible criterion is approved or none is. Safely a no-op (returns 0)
+// when nothing is submitted -- the final publish gate (canPublishCycle)
+// still enforces that everything is approved/locked before Terbitkan.
+export async function approveAllSubmittedCriteria(
+  input: ApproveAllSubmittedCriteriaInput,
+): Promise<{ approvedCount: number }> {
+  return withTransaction(async (tx) => {
+    const submittedRows = await tx.query<{ criterion_id: string }>(
+      `select criterion_id from criterion_submissions where cycle_id = $1 and status = 'submitted'`,
+      [input.cycleId],
+    );
+
+    for (const row of submittedRows) {
+      await tx.query(
+        `update criterion_submissions
+         set status = 'approved', approved_by = $1, approved_at = now()
+         where cycle_id = $2 and criterion_id = $3 and status = 'submitted'`,
+        [input.actorUserId, input.cycleId, row.criterion_id],
+      );
+
+      await recordAuditEvent(
+        {
+          cycleId: input.cycleId,
+          criterionId: row.criterion_id,
+          actorUserId: input.actorUserId,
+          action: "criterion_approved",
+          beforeValue: { status: "submitted" },
+          afterValue: { status: "approved" },
+        },
+        tx,
+      );
+    }
+
+    return { approvedCount: submittedRows.length };
+  });
+}
+
 // Pentadbir corrects a single PTJ's score during review. Permitted only
 // before publication and only while the criterion is 'submitted' or
 // 'approved' -- a 'draft'/'returned' criterion still belongs to the

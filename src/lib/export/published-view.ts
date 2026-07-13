@@ -32,7 +32,14 @@ export type PublishedSnapshotView = {
   cycleName: string;
   // The ordered column set for the Excel (union of all criteria in the cycle,
   // sorted by componentCode then criterionCode), so every PTJ row has the same
-  // columns even if a PTJ is missing a score.
-  criteriaColumns: { criterionId: string; criterionCode: string; componentCode: "A" | "B" | "C" }[];
+  // columns even if a PTJ is missing a score. criterionName + penerajuCode
+  // feed the C4 FORMAT sheet's sub-header and PENERAJU-code rows.
+  criteriaColumns: {
+    criterionId: string;
+    criterionCode: string;
+    criterionName: string;
+    componentCode: "A" | "B" | "C";
+    penerajuCode: string | null;
+  }[];
   ptjRows: PublishedPtjRow[]; // ordered by rank ascending
 };

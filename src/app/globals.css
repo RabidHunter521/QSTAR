@@ -516,3 +516,36 @@ button {
   font-weight: 700;
   background-color: #f4f5f7;
 }
+
+/* --- Kelulusan (C4) FORMAT display ---------------------------------- */
+
+/* The FORMAT sheet is wide (a column per criterion plus subtotals), so
+   it scrolls horizontally inside its own container rather than forcing
+   the page body to scroll. */
+.pentadbir-format-scroll {
+  overflow-x: auto;
+}
+
+.pentadbir-format-table {
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.pentadbir-format-table th,
+.pentadbir-format-table td {
+  border: 1px solid #ddd;
+  padding: 4px 8px;
+  text-align: center;
+}
+
+.pentadbir-format-table thead th {
+  background-color: #f4f5f7;
+  font-weight: 600;
+}
+
+.pentadbir-format-peneraju {
+  font-weight: 400;
+  font-style: italic;
+  color: #555;
+}

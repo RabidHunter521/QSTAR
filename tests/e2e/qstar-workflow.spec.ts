@@ -113,13 +113,13 @@ async function fillAllScores(page: Page, ptjIds: string[], value: string): Promi
   );
 }
 
-// The per-criterion review block on /pentadbir/review is one of
-// several sibling <section className="pentadbir-section"> elements
-// (status table, each reviewable criterion, publication) -- all share
-// that class, so scoping by class alone is ambiguous. Only the
-// per-criterion blocks render an <h3>; matching on that (via `has`)
-// picks out exactly one sibling section since none of these sections
-// nest inside one another.
+// The per-criterion review block on /pentadbir/semakan (Phase C3, the
+// review half formerly on /pentadbir/review) is one of several sibling
+// <section className="pentadbir-section"> elements (status table, each
+// reviewable criterion) -- all share that class, so scoping by class
+// alone is ambiguous. Only the per-criterion blocks render an <h3>;
+// matching on that (via `has`) picks out exactly one sibling section
+// since none of these sections nest inside one another.
 function criterionReviewSection(page: Page, criterion: TestCriterion) {
   return page
     .locator("section.pentadbir-section")
@@ -185,9 +185,9 @@ test.describe.serial(
       }
     });
 
-    test("an unpublished cycle shows 'Belum diterbitkan' on the review page", async ({ page }) => {
+    test("an unpublished cycle shows 'Belum diterbitkan' on the Kelulusan page", async ({ page }) => {
       await login(page, PENTADBIR_EMAIL, PENTADBIR_PASSWORD!);
-      await page.goto("/pentadbir/review");
+      await page.goto("/pentadbir/kelulusan");
       await expect(page.getByText("Belum diterbitkan")).toBeVisible();
     });
 
@@ -255,7 +255,7 @@ test.describe.serial(
       page,
     }) => {
       await login(page, PENTADBIR_EMAIL, PENTADBIR_PASSWORD!);
-      await page.goto("/pentadbir/review");
+      await page.goto("/pentadbir/semakan");
 
       const section = criterionReviewSection(page, criterion);
       await section.getByLabel("Sebab pemulangan").fill("Sila semak semula markah PTJ terakhir.");
@@ -281,15 +281,15 @@ test.describe.serial(
 
       await logout(page);
       await login(page, PENTADBIR_EMAIL, PENTADBIR_PASSWORD!);
-      await page.goto("/pentadbir/review");
+      await page.goto("/pentadbir/semakan");
       const section = criterionReviewSection(page, criterion);
-      await section.getByRole("button", { name: "Luluskan" }).click();
-      await expect(page.getByText("Kriteria berjaya diluluskan.")).toBeVisible();
+      await section.getByRole("button", { name: "Perakukan" }).click();
+      await expect(page.getByText("Kriteria berjaya diperakukan.")).toBeVisible();
     });
 
     test("publish is rejected while the other 13 criteria are still not approved/locked", async ({ page }) => {
       await login(page, PENTADBIR_EMAIL, PENTADBIR_PASSWORD!);
-      await page.goto("/pentadbir/review");
+      await page.goto("/pentadbir/kelulusan");
       await page.getByRole("button", { name: "Terbitkan" }).click();
       await expect(
         page.getByText("Semua kriteria mesti diluluskan atau dikunci sebelum penerbitan."),

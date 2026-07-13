@@ -4,9 +4,12 @@ import { generateExcel } from "../../src/lib/export/excel";
 import type { PublishedSnapshotView } from "../../src/lib/export/published-view";
 
 // Real round-trip test: generateExcel() produces bytes, which we load
-// back with exceljs (the same library, used as a reader here) and
-// assert on the resulting worksheet's structure/values -- not just
-// "it didn't throw".
+// back with exceljs (the same library, used as a reader here) and assert
+// on the resulting FORMAT worksheet's structure/values -- not just "it
+// didn't throw". The column ordering itself is covered in depth by
+// tests/export/format-sheet.test.ts; here we verify the FORMAT sheet's
+// multi-row header, PENERAJU-code row, and data cells survive the
+// exceljs write/read.
 
 function buildFixture(): PublishedSnapshotView {
   return {
@@ -14,8 +17,8 @@ function buildFixture(): PublishedSnapshotView {
     snapshotNumber: 2,
     cycleName: "2025/2026",
     criteriaColumns: [
-      { criterionId: "a1", criterionCode: "A1", componentCode: "A" },
-      { criterionId: "b1", criterionCode: "B1", componentCode: "B" },
+      { criterionId: "a1", criterionCode: "A1", criterionName: "Indeks Akauntabiliti", componentCode: "A", penerajuCode: "BAD" },
+      { criterionId: "b1", criterionCode: "B1", criterionName: "Pelaksanaan Inovasi", componentCode: "B", penerajuCode: "PEJ. TNCPI" },
     ],
     ptjRows: [
       {
@@ -28,29 +31,13 @@ function buildFixture(): PublishedSnapshotView {
         total: 23,
         star: 5,
         criteria: [
-          {
-            criterionId: "a1",
-            criterionCode: "A1",
-            criterionName: "Kriteria A1",
-            componentCode: "A",
-            rawScore: 10,
-            maxScore: 10,
-            countedInTotal: true,
-          },
-          {
-            criterionId: "b1",
-            criterionCode: "B1",
-            criterionName: "Kriteria B1",
-            componentCode: "B",
-            rawScore: 8,
-            maxScore: 10,
-            countedInTotal: true,
-          },
+          { criterionId: "a1", criterionCode: "A1", criterionName: "Indeks Akauntabiliti", componentCode: "A", rawScore: 10, maxScore: 10, countedInTotal: true },
+          { criterionId: "b1", criterionCode: "B1", criterionName: "Pelaksanaan Inovasi", componentCode: "B", rawScore: 8, maxScore: 10, countedInTotal: true },
         ],
       },
       {
         ptjId: "ptj-2",
-        ptjName: "Fakulti Kejuruteraan",
+        ptjName: "Bahagian Audit",
         rank: 2,
         componentA: 6,
         componentB: 4,
@@ -59,23 +46,15 @@ function buildFixture(): PublishedSnapshotView {
         star: 3,
         // Missing an A1 score entirely -- exercises the "blank if absent" rule.
         criteria: [
-          {
-            criterionId: "b1",
-            criterionCode: "B1",
-            criterionName: "Kriteria B1",
-            componentCode: "B",
-            rawScore: 4,
-            maxScore: 10,
-            countedInTotal: true,
-          },
+          { criterionId: "b1", criterionCode: "B1", criterionName: "Pelaksanaan Inovasi", componentCode: "B", rawScore: 4, maxScore: 10, countedInTotal: true },
         ],
       },
     ],
   };
 }
 
-describe("generateExcel", () => {
-  it("round-trips a cycle-wide workbook with all expected columns and values", async () => {
+describe("generateExcel (FORMAT sheet)", () => {
+  it("round-trips the FORMAT workbook with its multi-row header and values", async () => {
     const view = buildFixture();
     const bytes = await generateExcel(view);
 
@@ -88,47 +67,53 @@ describe("generateExcel", () => {
     const sheet = workbook.worksheets[0];
     expect(sheet).toBeDefined();
 
-    // Row 1 is a title row carrying the full, un-sanitized cycle name.
+    // Row 1: title carrying the un-sanitized cycle name.
     const titleRow = sheet!.getRow(1).values as unknown[];
-    expect(String(titleRow[1])).toBe(`Kitaran: ${view.cycleName}`);
+    expect(String(titleRow[1])).toContain("2025/2026");
 
-    // Row 2 is the header.
-    const headerRow = sheet!.getRow(2).values as unknown[];
-    // getRow(n).values is 1-indexed with an empty slot at index 0.
-    const headerLabels = headerRow.slice(1).map((v) => String(v));
+    // Row 2: component-group headers.
+    const groupRow = sheet!.getRow(2).values as unknown[];
+    expect(String(groupRow[3])).toBe("A. KOMPONEN PENGURUSAN");
 
-    expect(headerLabels).toEqual([
-      "Ranking",
-      "Nama PTJ",
-      "A1",
-      "B1",
-      "Pengurusan",
-      "Transformasi",
-      "Pengurusan Pelanggan",
-      "Jumlah",
-      "Bintang",
-      "ID Snapshot",
+    // Row 3: sub-headers. Columns: BIL, NAMA PTJ, A1 name, A subtotal,
+    // B1 name, B subtotal, PERATUS, PENARAFAN, KEDUDUKAN.
+    const headerRow = sheet!.getRow(3).values as unknown[];
+    expect(headerRow.slice(1).map((v) => String(v))).toEqual([
+      "BIL.",
+      "NAMA PTJ",
+      "Indeks Akauntabiliti",
+      "SKOR",
+      "Pelaksanaan Inovasi",
+      "SKOR",
+      "PERATUS KESELURUHAN",
+      "PENARAFAN",
+      "KEDUDUKAN PTJ",
     ]);
 
-    // Row count = title + header + one row per PTJ.
-    expect(sheet!.rowCount).toBe(2 + view.ptjRows.length);
+    // Row 4: PENERAJU-code row.
+    const penerajuRow = sheet!.getRow(4).values as unknown[];
+    expect(String(penerajuRow[3])).toBe("BAD"); // A1 column
+    expect(String(penerajuRow[5])).toBe("PEJ. TNCPI"); // B1 column
 
-    const row1 = sheet!.getRow(3).values as unknown[];
-    expect(Number(row1[1])).toBe(1); // rank
-    expect(String(row1[2])).toBe("Fakulti Sains");
-    expect(Number(row1[3])).toBe(10); // A1
-    expect(Number(row1[4])).toBe(8); // B1
-    expect(Number(row1[5])).toBe(10); // Komponen A
-    expect(Number(row1[6])).toBe(8); // Komponen B
-    expect(Number(row1[7])).toBe(5); // Komponen C
-    expect(Number(row1[8])).toBe(23); // Jumlah
-    expect(Number(row1[9])).toBe(5); // Bintang
-    expect(String(row1[10])).toBe(view.snapshotId);
+    // Rows are alphabetical by PTJ name: "Bahagian Audit" before "Fakulti Sains".
+    // title + group + subheader + peneraju + 2 data rows = 6.
+    expect(sheet!.rowCount).toBe(6);
 
-    // Second PTJ is missing its A1 score -- cell must be blank, not zero.
-    const row2 = sheet!.getRow(4).values as unknown[];
-    expect(row2[3] === undefined || row2[3] === null || row2[3] === "").toBe(true);
-    expect(Number(row2[4])).toBe(4); // B1
-    expect(String(row2[10])).toBe(view.snapshotId);
+    const dataRow1 = sheet!.getRow(5).values as unknown[];
+    expect(Number(dataRow1[1])).toBe(1); // BIL
+    expect(String(dataRow1[2])).toBe("Bahagian Audit");
+    // Bahagian Audit is missing A1 -> blank, not zero (column 3).
+    expect(dataRow1[3] === undefined || dataRow1[3] === null || dataRow1[3] === "").toBe(true);
+    expect(Number(dataRow1[4])).toBe(6); // A subtotal (componentA)
+    expect(Number(dataRow1[5])).toBe(4); // B1
+    expect(Number(dataRow1[6])).toBe(4); // B subtotal
+    expect(Number(dataRow1[7])).toBe(13); // Peratus (total)
+    expect(Number(dataRow1[8])).toBe(3); // Penarafan (star)
+    expect(Number(dataRow1[9])).toBe(2); // Kedudukan (rank)
+
+    const dataRow2 = sheet!.getRow(6).values as unknown[];
+    expect(Number(dataRow2[1])).toBe(2); // BIL
+    expect(String(dataRow2[2])).toBe("Fakulti Sains");
+    expect(Number(dataRow2[3])).toBe(10); // A1
   });
 });

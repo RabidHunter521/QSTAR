@@ -621,14 +621,22 @@ export async function getPublishedSnapshotView(
     return null;
   }
 
-  const criteriaRows = await query<{ id: string; code: string; component_code: string }>(
-    `select id, code, component_code from criteria where cycle_id = $1 order by component_code, code`,
+  const criteriaRows = await query<{
+    id: string;
+    code: string;
+    name: string;
+    component_code: string;
+    peneraju_code: string | null;
+  }>(
+    `select id, code, name, component_code, peneraju_code from criteria where cycle_id = $1 order by component_code, code`,
     [snapshot.cycle_id]
   );
   const criteriaColumns = criteriaRows.map((row) => ({
     criterionId: row.id,
     criterionCode: row.code,
+    criterionName: row.name,
     componentCode: row.component_code as "A" | "B" | "C",
+    penerajuCode: row.peneraju_code,
   }));
 
   const ptjResultRows = await query<{

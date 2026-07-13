@@ -5,8 +5,8 @@
 // Every action independently re-derives the session and re-checks the
 // "pentadbir" role (PRD 8.1 / Task 6's resolution #4: "menyembunyikan
 // item menu sahaja tidak mencukupi" -- hiding a menu item alone is not
-// enough) before touching any data, same pattern as
-// ../review/actions.ts. Publishing lives in C4, not here.
+// enough) before touching any data, same pattern as the sibling
+// ../kelulusan/actions.ts. Publishing lives in C4 (Kelulusan), not here.
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -37,7 +37,7 @@ async function authorizePentadbir(): Promise<QstarSession> {
 }
 
 // Bound with the target cycleId/criterionId (same .bind(null, ...)
-// pattern ../review/actions.ts established): each yields a
+// pattern the Phase C review/publish actions established): each yields a
 // (previousState, formData) => Promise<SemakanActionState> the
 // ./action-form.tsx client wrapper drives via useActionState, so a
 // thrown status-gate error is caught and surfaced as a Bahasa-Melayu
