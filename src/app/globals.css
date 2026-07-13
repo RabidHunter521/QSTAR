@@ -673,7 +673,7 @@ button {
 }
 
 .status-badge {
-  color: #f5a623;
+  color: var(--c-gold);
   letter-spacing: 1px;
 }
 
@@ -954,4 +954,49 @@ button {
 .pentadbir-legacy-link a {
   color: var(--c-muted);
   text-decoration: underline;
+}
+
+/* --- Star distribution chart ---------------------------------------- */
+
+.star-chart {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.star-chart-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 64px;
+  align-items: center;
+  gap: 12px;
+}
+
+.star-chart-track {
+  height: 18px;
+  border-radius: 999px;
+  background-color: var(--c-bg);
+  border: 1px solid var(--c-line);
+  overflow: hidden;
+}
+
+.star-chart-bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width var(--transition);
+}
+
+.star-chart-bar-1 { background-color: #ffc7ce; }
+.star-chart-bar-2 { background-color: #fce4d6; }
+.star-chart-bar-3 { background-color: #ffd966; }
+.star-chart-bar-4 { background-color: #a9d08e; }
+.star-chart-bar-5 { background-color: var(--c-primary-soft); }
+
+.star-chart-count {
+  font-size: 0.875rem;
+  color: var(--c-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }

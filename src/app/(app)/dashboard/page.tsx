@@ -11,6 +11,7 @@ import { computeGlobalDashboardStats } from "@/lib/domain/dashboard";
 import { componentLabel, componentLabelWithWeight } from "@/lib/domain/scoring";
 import { DashboardCards, type DashboardStatCard } from "@/components/dashboard-cards";
 import { StatusBadge } from "@/components/status-badge";
+import { StarDistributionChart } from "@/components/star-distribution-chart";
 
 // Dashboard Keseluruhan UPM (global dashboard, PRD 8.5). Open to every
 // authenticated @upm.edu.my user -- the (app)/layout.tsx already
@@ -146,14 +147,7 @@ async function GlobalDashboardBody({ snapshotId }: { snapshotId: string }) {
 
       <section className="dashboard-section">
         <h2>Agihan Bintang</h2>
-        <ul className="dashboard-star-distribution">
-          {STAR_BANDS.map(({ star }) => (
-            <li key={star}>
-              <StatusBadge stars={star} />
-              <span>{stats.starDistribution[star]} PTJ</span>
-            </li>
-          ))}
-        </ul>
+        <StarDistributionChart distribution={stats.starDistribution} />
       </section>
 
       <section className="dashboard-section">
