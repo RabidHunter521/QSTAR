@@ -431,6 +431,7 @@ export type CriterionReviewSummary = {
   maxScore: number;
   status: string;
   returnedReason: string | null;
+  submittedAt: string | null;
 };
 
 // Every criterion in a cycle plus its current criterion_submissions
@@ -448,8 +449,9 @@ export async function getCriteriaWithStatusForCycle(
     max_score: string;
     status: string | null;
     returned_reason: string | null;
+    submitted_at: string | null;
   }>(
-    `select c.id, c.code, c.name, c.component_code, c.max_score, cs.status, cs.returned_reason
+    `select c.id, c.code, c.name, c.component_code, c.max_score, cs.status, cs.returned_reason, cs.submitted_at
      from criteria c
      left join criterion_submissions cs on cs.cycle_id = c.cycle_id and cs.criterion_id = c.id
      where c.cycle_id = $1 and c.is_active = true and c.deleted_at is null
@@ -465,6 +467,7 @@ export async function getCriteriaWithStatusForCycle(
     maxScore: Number(row.max_score),
     status: row.status ?? "draft",
     returnedReason: row.returned_reason,
+    submittedAt: row.submitted_at,
   }));
 }
 

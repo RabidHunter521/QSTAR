@@ -57,19 +57,17 @@ export default async function PentadbirPage() {
         </div>
       </dl>
 
-      {/* Phase C four-button layout (item 7). C2 (Set Akses Pengguna
-          Peneraju) and C3/C4 (Semakan / Kelulusan dan Pengesahan) have not
-          landed as their own pages yet, so those three buttons still point
-          at the pre-Phase-C pages that cover the closest equivalent
-          functionality today -- /pentadbir/peneraju already does Peneraju
-          account creation + per-Peneraju criteria access, and
-          /pentadbir/review already does review + publish (C3 and C4 will
-          split it once built). Only "Set Kriteria dan Peneraju" (C1) points
-          at its new, purpose-built page. */}
+      {/* Phase C four-button layout (item 7). C1 (Set Kriteria dan
+          Peneraju), C2 (Set Akses Pengguna Peneraju), and C3 (Semakan)
+          now point at their own purpose-built pages. C4 (Kelulusan dan
+          Pengesahan) has not landed yet, so its button still points at
+          /pentadbir/review, which keeps the publish half (Penerbitan +
+          Excel/PDF downloads) until C4 replaces it with
+          /pentadbir/kelulusan. */}
       <nav className="pentadbir-links">
         <Link href="/pentadbir/kriteria-peneraju">Set Kriteria dan Peneraju</Link>
         <Link href="/pentadbir/peneraju">Set Akses Pengguna Peneraju</Link>
-        <Link href="/pentadbir/review">Semakan</Link>
+        <Link href="/pentadbir/semakan">Semakan</Link>
         <Link href="/pentadbir/review">Kelulusan dan Pengesahan</Link>
       </nav>
       <p className="pentadbir-cycle-name">
