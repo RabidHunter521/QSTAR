@@ -758,7 +758,6 @@ button {
   margin-bottom: 12px;
 }
 
-.dashboard-star-distribution,
 .dashboard-star-legend {
   list-style: none;
   display: flex;
@@ -766,7 +765,6 @@ button {
   gap: 8px;
 }
 
-.dashboard-star-distribution li,
 .dashboard-star-legend li {
   display: flex;
   align-items: center;
@@ -961,6 +959,13 @@ button {
   color: var(--c-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* On the Kelulusan status summary the dt holds a StatusChip; keep chip
+   labels in their natural casing rather than inheriting the uppercase. */
+.pentadbir-counts dt .chip {
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .pentadbir-counts dd {

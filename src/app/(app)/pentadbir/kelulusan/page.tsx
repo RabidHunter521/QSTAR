@@ -153,6 +153,7 @@ export default async function PentadbirKelulusanPage() {
         <div
           className="progress"
           role="progressbar"
+          aria-label="Kemajuan kelulusan kriteria"
           aria-valuenow={approvedCount}
           aria-valuemin={0}
           aria-valuemax={totalCriteria}
