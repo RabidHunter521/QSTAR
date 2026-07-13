@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import { getActiveCycle, getAssignedCriteriaForCycle } from "@/lib/db/queries";
+import { StatusChip } from "@/components/status-chip";
 
 // Peneraju criteria list (PRD 8.3: "kriteria yang ditugaskan dalam
 // kitaran aktif"). The (app)/layout.tsx already redirects
@@ -66,9 +67,9 @@ async function CriteriaList({ cycleId, criterionIds }: { cycleId: string; criter
           <Link href={`/peneraju/${criterion.id}`} className="peneraju-criterion-link">
             <span className="peneraju-criterion-code">{criterion.code}</span>
             <span className="peneraju-criterion-name">{criterion.name}</span>
-            <span className="peneraju-criterion-status">
+            <StatusChip status={criterion.status}>
               {STATUS_LABELS[criterion.status] ?? criterion.status}
-            </span>
+            </StatusChip>
           </Link>
         </li>
       ))}
