@@ -8,6 +8,7 @@ import {
   getCriterionScoresWithPtjNames,
 } from "@/lib/db/queries";
 import { createSupabaseEvidenceStorage } from "@/lib/storage/supabase-evidence-storage";
+import { StatusChip } from "@/components/status-chip";
 import { ActionForm } from "./action-form";
 import {
   adminEditScoreAction,
@@ -123,7 +124,9 @@ export default async function PentadbirSemakanPage() {
                 <td>{criterion.componentCode}</td>
                 <td>{formatSubmittedAt(criterion.submittedAt)}</td>
                 <td>
-                  {STATUS_LABELS[criterion.status] ?? criterion.status}
+                  <StatusChip status={criterion.status}>
+                    {STATUS_LABELS[criterion.status] ?? criterion.status}
+                  </StatusChip>
                   {criterion.status === "returned" && criterion.returnedReason && (
                     <p className="pentadbir-returned-reason">Sebab: {criterion.returnedReason}</p>
                   )}
@@ -140,7 +143,10 @@ export default async function PentadbirSemakanPage() {
         criterionDetails.map(({ criterion, scores, evidence, evidenceUrl }) => (
           <section className="pentadbir-section" key={criterion.id}>
             <h3>
-              {criterion.code} - {criterion.name} ({STATUS_LABELS[criterion.status] ?? criterion.status})
+              {criterion.code} - {criterion.name}{" "}
+              <StatusChip status={criterion.status}>
+                {STATUS_LABELS[criterion.status] ?? criterion.status}
+              </StatusChip>
             </h3>
 
             {evidence ? (

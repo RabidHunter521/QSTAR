@@ -1030,3 +1030,141 @@ button {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/* --- Pentadbir workflow pages (Semakan, Kelulusan, C1, C2) ---------- */
+
+.pentadbir-section {
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 24px;
+}
+
+.pentadbir-section h2,
+.pentadbir-section h3 {
+  margin-bottom: 12px;
+}
+
+.pentadbir-cycle-name {
+  color: var(--c-muted);
+  margin-bottom: 20px;
+}
+
+.pentadbir-empty-state {
+  color: var(--c-muted);
+  padding: 16px 0;
+}
+
+.pentadbir-criteria-table,
+.pentadbir-score-table,
+.pentadbir-user-table,
+.pentadbir-download-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.pentadbir-criteria-table th,
+.pentadbir-criteria-table td,
+.pentadbir-score-table th,
+.pentadbir-score-table td,
+.pentadbir-user-table th,
+.pentadbir-user-table td,
+.pentadbir-download-table th,
+.pentadbir-download-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--c-line);
+}
+
+.pentadbir-criteria-table thead th,
+.pentadbir-score-table thead th,
+.pentadbir-user-table thead th,
+.pentadbir-download-table thead th {
+  background-color: var(--c-primary-surface);
+  color: var(--c-primary-strong);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pentadbir-criteria-table tbody tr:hover,
+.pentadbir-score-table tbody tr:hover,
+.pentadbir-user-table tbody tr:hover {
+  background-color: var(--c-primary-surface);
+}
+
+.pentadbir-returned-reason {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  color: var(--c-warn);
+}
+
+.pentadbir-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--c-line);
+}
+
+.pentadbir-review-actions label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pentadbir-review-actions input,
+.pentadbir-review-actions select,
+.pentadbir-inline-form input,
+.pentadbir-inline-form select,
+.pentadbir-create-user-form input,
+.pentadbir-create-user-form select {
+  padding: 8px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  background-color: var(--c-surface);
+}
+
+.pentadbir-review-actions button,
+.pentadbir-inline-form button,
+.pentadbir-create-user-form button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: var(--c-primary);
+  color: #fff;
+  font-weight: 600;
+  align-self: flex-start;
+  transition: background-color var(--transition);
+}
+
+.pentadbir-review-actions button:hover,
+.pentadbir-inline-form button:hover,
+.pentadbir-create-user-form button:hover {
+  background-color: var(--c-primary-soft);
+}
+
+.pentadbir-form-error {
+  background-color: var(--c-danger-surface);
+  color: var(--c-danger);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  margin-top: 8px;
+  font-size: 0.9375rem;
+}
+
+.pentadbir-form-success {
+  background-color: var(--c-ok-surface);
+  color: var(--c-ok);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  margin-top: 8px;
+  font-size: 0.9375rem;
+}
