@@ -848,3 +848,91 @@ button {
   font-style: italic;
   color: var(--c-muted);
 }
+
+/* --- Pentadbir hub -------------------------------------------------- */
+
+.pentadbir-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.pentadbir-counts > div {
+  min-width: 150px;
+  padding: 16px 20px;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.pentadbir-counts dt {
+  font-size: 0.8125rem;
+  color: var(--c-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pentadbir-counts dd {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--c-primary-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.pentadbir-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.pentadbir-link-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--transition), border-color var(--transition), transform var(--transition);
+}
+
+.pentadbir-link-card:hover {
+  border-color: var(--c-primary-soft);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.pentadbir-link-card svg {
+  color: var(--c-primary);
+}
+
+.pentadbir-link-title {
+  font-weight: 700;
+  color: var(--c-primary-strong);
+}
+
+.pentadbir-link-desc {
+  font-size: 0.875rem;
+  color: var(--c-muted);
+}
+
+.pentadbir-link-cta {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  color: var(--c-muted);
+}
+
+.pentadbir-legacy-link {
+  font-size: 0.875rem;
+}
+
+.pentadbir-legacy-link a {
+  color: var(--c-muted);
+  text-decoration: underline;
+}

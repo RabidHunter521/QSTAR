@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ListChecks, Users, SearchCheck, Stamp, ArrowRight } from "lucide-react";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import {
   getActiveCycle,
@@ -32,15 +33,45 @@ export default async function PentadbirPage() {
     activeCycle ? getCriteriaWithAssignmentsForCycle(activeCycle.id) : Promise.resolve([]),
   ]);
 
+  const moduleCards = [
+    {
+      href: "/pentadbir/kriteria-peneraju",
+      label: "Set Kriteria dan Peneraju",
+      description: "Tambah, aktifkan dan tugaskan kriteria penilaian.",
+      icon: ListChecks,
+    },
+    {
+      href: "/pentadbir/peneraju",
+      label: "Set Akses Pengguna Peneraju",
+      description: "Urus akaun Peneraju dan PTJ induk mereka.",
+      icon: Users,
+    },
+    {
+      href: "/pentadbir/semakan",
+      label: "Semakan",
+      description: "Semak markah dan bukti yang dihantar oleh Peneraju.",
+      icon: SearchCheck,
+    },
+    {
+      href: "/pentadbir/kelulusan",
+      label: "Kelulusan dan Pengesahan",
+      description: "Luluskan kriteria, terbitkan keputusan rasmi dan muat turun FORMAT.",
+      icon: Stamp,
+    },
+  ];
+
   return (
     <section className="pentadbir-page">
-      <h1>Pentadbir</h1>
-
-      {!activeCycle ? (
-        <p className="pentadbir-empty-state">Tiada sesi penilaian aktif buat masa ini.</p>
-      ) : (
-        <p className="pentadbir-cycle-name">Sesi Penilaian aktif: {activeCycle.name}</p>
-      )}
+      <header className="page-header">
+        <h1>Pentadbir</h1>
+        {!activeCycle ? (
+          <p className="pentadbir-empty-state">Tiada sesi penilaian aktif buat masa ini.</p>
+        ) : (
+          <p className="page-context">
+            Sesi Penilaian aktif: <span className="chip chip-solid">{activeCycle.name}</span>
+          </p>
+        )}
+      </header>
 
       <dl className="pentadbir-counts">
         <div>
@@ -57,18 +88,22 @@ export default async function PentadbirPage() {
         </div>
       </dl>
 
-      {/* Phase C four-button layout (item 7). All four now point at their
-          own purpose-built pages: C1 (Set Kriteria dan Peneraju), C2 (Set
-          Akses Pengguna Peneraju), C3 (Semakan -- review half), C4
-          (Kelulusan dan Pengesahan -- publish half + FORMAT Excel). The
-          old combined /pentadbir/review page has been retired. */}
-      <nav className="pentadbir-links">
-        <Link href="/pentadbir/kriteria-peneraju">Set Kriteria dan Peneraju</Link>
-        <Link href="/pentadbir/peneraju">Set Akses Pengguna Peneraju</Link>
-        <Link href="/pentadbir/semakan">Semakan</Link>
-        <Link href="/pentadbir/kelulusan">Kelulusan dan Pengesahan</Link>
+      {/* Phase C four-button layout (item 7), now as action cards. All four
+          point at their own purpose-built pages: C1-C4. */}
+      <nav className="pentadbir-links" aria-label="Modul pentadbir">
+        {moduleCards.map((card) => (
+          <Link key={card.href} href={card.href} className="pentadbir-link-card">
+            <card.icon size={28} aria-hidden="true" />
+            <span className="pentadbir-link-title">{card.label}</span>
+            <span className="pentadbir-link-desc">{card.description}</span>
+            <span className="pentadbir-link-cta" aria-hidden="true">
+              <ArrowRight size={16} />
+            </span>
+          </Link>
+        ))}
       </nav>
-      <p className="pentadbir-cycle-name">
+
+      <p className="pentadbir-legacy-link">
         <Link href="/pentadbir/criteria">Persediaan pengguna &amp; penugasan (lama)</Link>
       </p>
     </section>
