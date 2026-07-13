@@ -236,22 +236,28 @@ export type QstarUserWithRoles = {
   email: string;
   fullName: string;
   isActive: boolean;
+  homePtjId: string | null;
+  homePtjName: string | null;
   roles: string[];
 };
 
 // One row per qstar_users record, with a roles: string[] built up from
 // the (possibly zero, possibly many) matching qstar_user_roles rows --
-// a fresh user with no role yet still appears with roles: [].
+// a fresh user with no role yet still appears with roles: []. home_ptj_id
+// (Phase C2, Peneraju only) is left-joined to ptjs for its name.
 export async function listQstarUsersWithRoles(): Promise<QstarUserWithRoles[]> {
   const rows = await query<{
     id: string;
     email: string;
     full_name: string;
     is_active: boolean;
+    home_ptj_id: string | null;
+    home_ptj_name: string | null;
     role: string | null;
   }>(
-    `select u.id, u.email, u.full_name, u.is_active, r.role
+    `select u.id, u.email, u.full_name, u.is_active, u.home_ptj_id, p.name as home_ptj_name, r.role
      from qstar_users u
+     left join ptjs p on p.id = u.home_ptj_id
      left join qstar_user_roles r on r.user_id = u.id
      order by u.full_name, u.email`
   );
@@ -266,6 +272,8 @@ export async function listQstarUsersWithRoles(): Promise<QstarUserWithRoles[]> {
         email: row.email,
         fullName: row.full_name,
         isActive: row.is_active,
+        homePtjId: row.home_ptj_id,
+        homePtjName: row.home_ptj_name,
         roles: [],
       };
       usersById.set(row.id, user);

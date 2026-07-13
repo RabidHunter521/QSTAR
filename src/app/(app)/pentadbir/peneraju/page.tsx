@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import {
   getActiveCycle,
+  getActivePtjs,
   getAssignedCriterionIdsForUserInCycle,
   getComponentsForCycle,
   getCriteriaForStructure,
@@ -9,7 +10,12 @@ import {
   type StructureCriterion,
 } from "@/lib/db/queries";
 import { AccessForm } from "./access-form";
-import { createPenerajuAction, saveAccessAction } from "./actions";
+import {
+  createPenerajuAction,
+  removePenerajuAction,
+  saveAccessAction,
+  updatePenerajuAction,
+} from "./actions";
 
 // Pentadbir: per-Peneraju criteria access. Pentadbir picks (or creates,
 // by name + email) a Peneraju, then checks/unchecks which criteria
@@ -32,9 +38,14 @@ export default async function PentadbirPenerajuPage({ searchParams }: PentadbirP
 
   const { penerajuId } = await searchParams;
 
-  const activeCycle = await getActiveCycle();
-  const users = await listQstarUsersWithRoles();
-  const penerajuUsers = users.filter((user) => user.roles.includes("peneraju"));
+  const [activeCycle, users, ptjs] = await Promise.all([
+    getActiveCycle(),
+    listQstarUsersWithRoles(),
+    getActivePtjs(),
+  ]);
+  // Active Peneraju only -- "removed" (deactivated) accounts drop off the
+  // management list, same convention as the user table on /pentadbir/criteria.
+  const penerajuUsers = users.filter((user) => user.isActive && user.roles.includes("peneraju"));
   const selectedPeneraju = penerajuId
     ? penerajuUsers.find((user) => user.id === penerajuId)
     : undefined;
@@ -66,7 +77,7 @@ export default async function PentadbirPenerajuPage({ searchParams }: PentadbirP
 
   return (
     <section className="pentadbir-peneraju-page">
-      <h1>Akses kriteria Peneraju</h1>
+      <h1>Set Akses Pengguna Peneraju</h1>
 
       <section className="pentadbir-section">
         <h2>Tambah Peneraju baharu</h2>
@@ -80,11 +91,83 @@ export default async function PentadbirPenerajuPage({ searchParams }: PentadbirP
             <input id="email" name="email" type="email" required />
           </div>
           <div>
+            <label htmlFor="homePtjId">PTJ</label>
+            <select id="homePtjId" name="homePtjId" defaultValue="">
+              <option value="">- Tiada -</option>
+              {ptjs.map((ptj) => (
+                <option key={ptj.id} value={ptj.id}>
+                  {ptj.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
             <label htmlFor="temporaryPassword">Kata laluan sementara</label>
             <input id="temporaryPassword" name="temporaryPassword" type="password" required minLength={8} />
           </div>
           <button type="submit">Cipta Peneraju</button>
         </AccessForm>
+      </section>
+
+      <section className="pentadbir-section">
+        <h2>Senarai Peneraju</h2>
+
+        {penerajuUsers.length === 0 ? (
+          <p className="pentadbir-empty-state">Tiada Peneraju wujud lagi.</p>
+        ) : (
+          <table className="pentadbir-user-table">
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Emel</th>
+                <th>PTJ</th>
+                <th aria-label="Tindakan" />
+              </tr>
+            </thead>
+            <tbody>
+              {penerajuUsers.map((peneraju) => (
+                <tr key={peneraju.id}>
+                  <td>{peneraju.fullName}</td>
+                  <td>{peneraju.email}</td>
+                  <td>{peneraju.homePtjName ?? "-"}</td>
+                  <td className="pentadbir-criteria-row-actions">
+                    <details>
+                      <summary>Sunting</summary>
+                      <AccessForm
+                        action={updatePenerajuAction.bind(null, peneraju.id)}
+                        className="pentadbir-inline-form"
+                      >
+                        <label>
+                          Nama penuh
+                          <input type="text" name="fullName" defaultValue={peneraju.fullName} required />
+                        </label>
+                        <label>
+                          PTJ
+                          <select name="homePtjId" defaultValue={peneraju.homePtjId ?? ""}>
+                            <option value="">- Tiada -</option>
+                            {ptjs.map((ptj) => (
+                              <option key={ptj.id} value={ptj.id}>
+                                {ptj.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button type="submit">Simpan</button>
+                      </AccessForm>
+                    </details>
+
+                    <AccessForm
+                      action={removePenerajuAction.bind(null, peneraju.id)}
+                      className="pentadbir-inline-action"
+                    >
+                      <button type="submit">Buang</button>
+                    </AccessForm>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section className="pentadbir-section">

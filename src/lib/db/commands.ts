@@ -266,7 +266,17 @@ export type CreateQstarUserInput = {
   fullName: string;
   temporaryPassword: string;
   initialRole: "pentadbir" | "peneraju" | "ptj";
+  // Optional home PTJ (Phase C2), set only for Peneraju accounts. Purely
+  // informational -- see the 202607130001 migration.
+  homePtjId?: string | null;
   actorUserId?: string;
+};
+
+export type UpdatePenerajuInfoInput = {
+  userId: string;
+  fullName: string;
+  homePtjId: string | null;
+  actorUserId: string;
 };
 
 export type AssignRoleInput = {
@@ -320,10 +330,10 @@ export async function createQstarUser(
   const authUser = await authProvider.createUser(email, input.temporaryPassword);
 
   const userRows = await query<{ id: string; email: string }>(
-    `insert into qstar_users (email, full_name, auth_provider_id, is_active)
-     values ($1, $2, $3, true)
+    `insert into qstar_users (email, full_name, auth_provider_id, is_active, home_ptj_id)
+     values ($1, $2, $3, true, $4)
      returning id, email`,
-    [email, input.fullName, authUser.id],
+    [email, input.fullName, authUser.id, input.homePtjId ?? null],
   );
   const user = userRows[0];
   if (!user) {
@@ -455,6 +465,34 @@ export async function deactivateQstarUser(input: DeactivateQstarUserInput): Prom
     actorUserId: input.actorUserId,
     action: "qstar_user_deactivated",
     afterValue: { userId: input.userId },
+  });
+}
+
+// Updates a Peneraju's editable account info (Phase C2): full name + home
+// PTJ. Email/roles are intentionally untouched -- email is tied to the
+// auth-provider login (changing it means re-provisioning that account), so
+// this page keeps it read-only.
+export async function updatePenerajuInfo(input: UpdatePenerajuInfoInput): Promise<void> {
+  const beforeRows = await query<{ full_name: string; home_ptj_id: string | null }>(
+    `select full_name, home_ptj_id from qstar_users where id = $1`,
+    [input.userId],
+  );
+  const before = beforeRows[0];
+  if (!before) {
+    throw new Error("Pengguna tidak wujud.");
+  }
+
+  await query(
+    `update qstar_users set full_name = $2, home_ptj_id = $3, updated_at = now() where id = $1`,
+    [input.userId, input.fullName, input.homePtjId],
+  );
+
+  await recordAuditEvent({
+    cycleId: null,
+    actorUserId: input.actorUserId,
+    action: "peneraju_info_updated",
+    beforeValue: { fullName: before.full_name, homePtjId: before.home_ptj_id },
+    afterValue: { fullName: input.fullName, homePtjId: input.homePtjId },
   });
 }
 

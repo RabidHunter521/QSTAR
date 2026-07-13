@@ -9,7 +9,13 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getQstarSession } from "@/lib/auth/get-qstar-session";
 import type { QstarSession } from "@/lib/auth/qstar-session";
-import { assignCriterion, createQstarUser, unassignCriterion } from "@/lib/db/commands";
+import {
+  assignCriterion,
+  createQstarUser,
+  deactivateQstarUser,
+  unassignCriterion,
+  updatePenerajuInfo,
+} from "@/lib/db/commands";
 
 export type PenerajuActionState = { error?: string; success?: string };
 
@@ -37,6 +43,7 @@ export async function createPenerajuAction(
   const email = String(formData.get("email") ?? "").trim();
   const fullName = String(formData.get("fullName") ?? "").trim();
   const temporaryPassword = String(formData.get("temporaryPassword") ?? "");
+  const homePtjId = String(formData.get("homePtjId") ?? "").trim() || null;
 
   if (!email || !fullName || !temporaryPassword) {
     return { error: "Sila lengkapkan emel, nama penuh dan kata laluan sementara." };
@@ -48,6 +55,7 @@ export async function createPenerajuAction(
       fullName,
       temporaryPassword,
       initialRole: "peneraju",
+      homePtjId,
       actorUserId: session.qstarUserId,
     });
   } catch (error) {
@@ -56,6 +64,56 @@ export async function createPenerajuAction(
 
   revalidatePath("/pentadbir/peneraju");
   return { success: "Peneraju berjaya dicipta." };
+}
+
+// Updates a Peneraju's name + home PTJ (email stays read-only -- it is tied
+// to the auth-provider login). Bound with the target penerajuId.
+export async function updatePenerajuAction(
+  penerajuId: string,
+  _previousState: PenerajuActionState,
+  formData: FormData,
+): Promise<PenerajuActionState> {
+  const session = await authorizePentadbir();
+
+  const fullName = String(formData.get("fullName") ?? "").trim();
+  const homePtjId = String(formData.get("homePtjId") ?? "").trim() || null;
+
+  if (!fullName) {
+    return { error: "Sila lengkapkan nama penuh." };
+  }
+
+  try {
+    await updatePenerajuInfo({
+      userId: penerajuId,
+      fullName,
+      homePtjId,
+      actorUserId: session.qstarUserId,
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Gagal mengemaskini Peneraju." };
+  }
+
+  revalidatePath("/pentadbir/peneraju");
+  return { success: "Maklumat Peneraju berjaya dikemaskini." };
+}
+
+// "Remove" a Peneraju = deactivate the account (no hard delete, consistent
+// with the append-only audit trail). Bound with the target penerajuId.
+export async function removePenerajuAction(
+  penerajuId: string,
+  _previousState: PenerajuActionState,
+  _formData: FormData,
+): Promise<PenerajuActionState> {
+  const session = await authorizePentadbir();
+
+  try {
+    await deactivateQstarUser({ userId: penerajuId, actorUserId: session.qstarUserId });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Gagal membuang Peneraju." };
+  }
+
+  revalidatePath("/pentadbir/peneraju");
+  return { success: "Peneraju berjaya dibuang (dinyahaktifkan)." };
 }
 
 // Saves the full set of criteria a given Peneraju may see/submit in
