@@ -1,7 +1,7 @@
 import Image from "next/image";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { AppNav } from "@/components/app-nav";
 import { getAllowedModules } from "@/lib/domain/access";
 import type { QstarSession } from "@/lib/auth/qstar-session";
 import { createSupabaseAuthProvider } from "@/lib/auth/supabase-auth-provider";
@@ -29,21 +29,22 @@ export function AppShell({ session, children }: { session: QstarSession; childre
           <Image src="/logo.png" alt="Logo UPM" width={192} height={49} priority className="app-shell-logo" />
         </div>
 
-        <nav className="app-shell-nav" aria-label="Menu utama">
-          {modules.map((module) => (
-            <Link key={module.key} href={module.href}>
-              {module.label}
-            </Link>
-          ))}
-        </nav>
+        <AppNav modules={modules} />
 
         <form action={logoutAction} className="app-shell-account">
+          <span className="app-shell-avatar" aria-hidden="true">
+            {session.email.slice(0, 1).toUpperCase()}
+          </span>
           <span className="app-shell-email">{session.email}</span>
-          <button type="submit">Log keluar</button>
+          <button type="submit" className="btn btn-secondary">Log keluar</button>
         </form>
       </header>
 
       <main className="app-shell-content">{children}</main>
+
+      <footer className="app-shell-footer">
+        Sistem Q-STAR UPM — Penarafan Bintang Pengurusan Pentadbiran
+      </footer>
     </div>
   );
 }
