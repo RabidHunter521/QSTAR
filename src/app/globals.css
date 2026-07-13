@@ -1220,3 +1220,167 @@ button {
   font-size: 0.875rem;
   color: var(--c-muted);
 }
+
+/* --- C1/C2 leftovers -------------------------------------------------- */
+
+.pentadbir-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.pentadbir-inline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pentadbir-inline-action {
+  display: inline;
+}
+
+.pentadbir-inline-action button {
+  background: none;
+  border: none;
+  color: var(--c-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  padding: 2px 4px;
+}
+
+.pentadbir-criteria-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.pentadbir-owner-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pentadbir-add-criterion {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--c-line);
+}
+
+.pentadbir-create-user-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.pentadbir-create-user-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pentadbir-peneraju-picker,
+.pentadbir-access-checklist {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pentadbir-access-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pentadbir-publication-summary p {
+  margin-bottom: 8px;
+}
+
+.pentadbir-publication-summary a {
+  color: var(--c-primary);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* --- PTJ dashboard adoption ----------------------------------------- */
+
+.ptj-dashboard-criteria-table thead th,
+.ptj-dashboard-benchmark-table thead th,
+.dashboard-ranking-table thead th {
+  background-color: var(--c-primary-surface);
+  color: var(--c-primary-strong);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ptj-dashboard-criteria-table tbody tr:hover,
+.ptj-dashboard-benchmark-table tbody tr:hover {
+  background-color: var(--c-primary-surface);
+}
+
+.ptj-dashboard-selector a,
+.dashboard-cycle-selector a {
+  background-color: var(--c-surface);
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+.ptj-dashboard-selector a:hover,
+.dashboard-cycle-selector a:hover {
+  border-color: var(--c-primary-soft);
+  background-color: var(--c-primary-surface);
+}
+
+/* --- Login polish ----------------------------------------------------- */
+
+.auth-page {
+  background:
+    radial-gradient(1200px 500px at 50% -10%, var(--c-primary-surface), transparent),
+    var(--c-bg);
+}
+
+.auth-card {
+  max-width: 400px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  border-top: 4px solid var(--c-primary);
+}
+
+.auth-field input:focus {
+  border-color: var(--c-primary-soft);
+}
+
+.auth-submit {
+  transition: background-color var(--transition);
+}
+
+.auth-submit:hover:not(:disabled) {
+  background-color: var(--c-primary-soft);
+}
+
+/* --- Section headings as anchored labels ------------------------------ */
+
+.dashboard-section {
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 24px;
+}
+
+.dashboard-section h2 {
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--c-primary-surface);
+  margin-bottom: 16px;
+}
